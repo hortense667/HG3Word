@@ -1,0 +1,39 @@
+{
+  "manifest_version": 3,
+  "version": "0.37.8",
+  "options_page": "write.html",
+  "name": "HG3ワード",
+  "description": "本文と写真を編集し、記事の画像登録と本文ソースのコピーをまとめて実行します。",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "clipboardRead",
+    "clipboardWrite",
+    "nativeMessaging",
+    "storage",
+    "webNavigation"
+  ],
+  "action": {
+    "default_title": "HG3ワード｜原稿を書く・写真を編集",
+    "default_icon": {
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
+  },
+  "message_serialization": "structured_clone",
+  "minimum_chrome_version": "148",
+  "optional_host_permissions": [
+    "https://editor.note.com/*"
+  ]
+}

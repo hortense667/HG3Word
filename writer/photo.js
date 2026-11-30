@@ -1,0 +1,25 @@
+globalThis.writerPhoto=async function(file,mount){
+ const image=await createImageBitmap(file);
+ const d=document.createElement('dialog');mount.append(d);
+ d.style.cssText='width:min(820px,90vw);max-height:90vh;overflow:auto;border:1px solid #abc;padding:20px';
+ d.innerHTML='<b>写真を編集</b><p>残す範囲を写真上でドラッグしてください。</p><canvas style="width:100%;max-height:48vh;object-fit:fill;touch-action:none;cursor:crosshair"></canvas><p><label>傾き（度） <input class="angle" type="number" min="-180" max="180" step="0.1" value="0"></label>　<label>明るさ <input class="light" type="range" min="30" max="200" value="100"></label></p><label>仕上がりの横幅（px）<input class="width" type="number" min="1" max="16384" placeholder="切り抜いた幅"></label> <button class="reset">範囲を解除</button><p><button class="ok">加工版を使用</button> <button class="cancel">キャンセル</button></p><output></output>';
+ const q=s=>d.querySelector(s),c=q('canvas'),angle=q('.angle'),light=q('.light');let rect=null,start=null;
+ function geometry(){const r=Number(angle.value)*Math.PI/180;return {r,w:Math.ceil(Math.abs(image.width*Math.cos(r))+Math.abs(image.height*Math.sin(r))),h:Math.ceil(Math.abs(image.width*Math.sin(r))+Math.abs(image.height*Math.cos(r)))};}
+ function paint(ctx,g){ctx.filter='brightness('+light.value+'%)';ctx.translate(g.w/2,g.h/2);ctx.rotate(g.r);ctx.drawImage(image,-image.width/2,-image.height/2);}
+ function draw(){const g=geometry(),k=Math.min(1,820/g.w,450/g.h);c.width=Math.max(1,Math.round(g.w*k));c.height=Math.max(1,Math.round(g.h*k));c.style.width='min(100%,'+c.width+'px)';c.style.height='auto';c.style.maxHeight='none';const ctx=c.getContext('2d');ctx.save();ctx.scale(c.width/g.w,c.height/g.h);paint(ctx,g);ctx.restore();if(rect){ctx.strokeStyle='white';ctx.lineWidth=3;ctx.strokeRect(rect.x*c.width,rect.y*c.height,rect.w*c.width,rect.h*c.height);ctx.strokeStyle='#12634f';ctx.lineWidth=1;ctx.strokeRect(rect.x*c.width,rect.y*c.height,rect.w*c.width,rect.h*c.height);}}
+ function pos(e){const b=c.getBoundingClientRect();return [Math.max(0,Math.min(1,(e.clientX-b.left)/b.width)),Math.max(0,Math.min(1,(e.clientY-b.top)/b.height))];}
+ c.onpointerdown=e=>{start=pos(e);c.setPointerCapture(e.pointerId)};
+ c.onpointermove=e=>{if(!start)return;const [x,y]=pos(e);rect={x:Math.min(start[0],x),y:Math.min(start[1],y),w:Math.abs(start[0]-x),h:Math.abs(start[1]-y)};draw()};
+ c.onpointerup=c.onpointercancel=()=>{start=null;if(rect&&(!rect.w||!rect.h))rect=null;draw()};
+ angle.oninput=()=>{rect=null;draw()};light.oninput=draw;q('.reset').onclick=()=>{rect=null;draw()};draw();d.showModal();
+ return new Promise(resolve=>{
+   function end(v){image.close();d.close();d.remove();resolve(v)}
+   q('.cancel').onclick=()=>end(null);d.oncancel=e=>{e.preventDefault();end(null)};
+   q('.ok').onclick=async()=>{try{const g=geometry(),a=rect||{x:0,y:0,w:1,h:1},w=Number(q('.width').value||Math.max(1,Math.round(g.w*a.w))),h=Math.max(1,Math.round(w*g.h*a.h/(g.w*a.w)));
+     if(!Number.isInteger(w)||w<1||w>16384||h>16384||w*h>64000000)throw Error('仕上がりサイズを小さくしてください。');
+     const out=document.createElement('canvas');out.width=w;out.height=h;const ctx=out.getContext('2d');ctx.scale(w/(g.w*a.w),h/(g.h*a.h));ctx.translate(-a.x*g.w,-a.y*g.h);paint(ctx,g);
+     const blob=await new Promise(r=>out.toBlob(r,'image/png'));if(!blob)throw Error('画像を書き出せません。');
+     end({file:new File([blob],file.name.replace(/\.[^.]+$/,'')+'.png',{type:'image/png'}),note:'傾き '+angle.value+'°／明るさ '+light.value+'%／'+w+'×'+h+(rect?'／切り抜き':'')});
+   }catch(e){q('output').textContent=e.message}};
+ });
+};
