@@ -14,7 +14,13 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     .mapPane img{max-width:65px;max-height:44px;vertical-align:middle}.mapPane .mapText{display:block;height:1px;margin-block:3px;background:#a8b4ad}
     .mapPane .stickyLabel{color:#382a0b;background:#ffe365;border-left:3px solid #bd8617;font-weight:600;padding:1px 4px}.keyRow{display:flex;justify-content:space-between;gap:8px}
   `;ui.append(style);
-  const panes=[[scroll.querySelector('article'),'本文'],[drawer,'原稿一覧'],[panel,'ポケット']];
+  const map=make('section');map.className='mapPane editingOnly';map.id='articleMap';map.setAttribute('aria-label','この記事の地図');map.hidden=true;
+  scroll.after(map);
+  const panes=[
+    [scroll.querySelector('article'),'本文'],[drawer,'原稿一覧'],[panel,'ポケット'],
+    [ui.querySelector('#inspirationPane'),'インスピレーション'],
+    [map,'この記事の地図'],[ui.querySelector('#manuscriptTimeMachine'),'原稿タイムマシン']
+  ];
   const zoom=pref('pane-zoom',{});
   function setZoom(el,name,v){zoom[name]=Math.max(60,Math.min(200,v));el.style.zoom=zoom[name]+'%';}
   for(const [el,name] of panes){
@@ -138,8 +144,6 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     if(card){e.preventDefault();sticky(card.closest('.block'));}
   },listener);
   menu.append(button('この段落に付箋…',()=>sticky(selectedBlock?.isConnected?selectedBlock:textNode(ui.getSelection()?.focusNode)?.closest('.block'))));
-  const map=make('section');map.className='mapPane editingOnly';map.id='articleMap';map.setAttribute('aria-label','この記事の地図');map.hidden=true;
-  scroll.after(map);
   const mapButton=button('この記事の地図',()=>{
     desk.showSleeve(map,map.hidden);
     if(!map.hidden)refreshMap();

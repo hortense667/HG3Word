@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "0.37.9",
+  "version": "0.37.10",
   "options_page": "write.html",
   "name": "HG3ワード",
   "description": "本文と写真を編集し、記事の画像登録と本文ソースのコピーをまとめて実行します。",
