@@ -32,6 +32,12 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     :host([data-theme]) ::placeholder{color:var(--hg-muted);opacity:1}
     :host([data-theme]) .comparison mark{color:#352d24}
     :host([data-theme]) :is(.dropTarget,.received){color:#203b2d}
+    #scroll article{position:relative}
+    #scroll article.customMeasure{width:min(91%,max(710px,var(--writer-measure)))}
+    .customMeasure #blocks>.block>.text{max-inline-size:var(--writer-measure)}
+    #scroll article.numbered{max-width:calc(100% - 8em)}
+    .writerLineNumbers{position:absolute;right:calc(100% + 29px);top:0;width:3em;pointer-events:none;user-select:none;text-align:right;font:11px system-ui;font-variant-numeric:tabular-nums;color:var(--hg-muted,#59645e);opacity:.74}
+    .writerLineNumbers>span{position:absolute;right:0;white-space:pre}
     [hidden]{display:none!important}header{gap:6px;padding:8px clamp(10px,2vw,32px)}header .identity{flex:1 1 200px}
     .group{position:relative}.group summary{font-size:14px;list-style:none;padding:5px 9px;border-radius:6px;cursor:pointer}
     .group summary::after{content:' ▾';color:#67786e}.group[open] summary,.group summary:hover{background:#ecf1ee}
@@ -83,10 +89,62 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
   const palettes=new Map(writerThemes.presets);
   const importPrefix='writer-import-theme:';
   for(const [id,t] of palettes)themes.set(id,t.name);
-  const prefs={recentDays:3,underlineCaret:false,writerTheme:'standard'};
+  const prefs={recentDays:3,underlineCaret:false,lineNumbers:false,lineColumns:null,writerTheme:'standard'};
+  const page=scroll.querySelector('article');
+  const gutter=make('div');
+  gutter.className='writerLineNumbers';
+  gutter.setAttribute('aria-hidden','true');
+  page.append(gutter);
+  let lineFrame=0;
+  function drawNumbers(){
+    lineFrame=0;
+    const fragment=document.createDocumentFragment();
+    if(prefs.lineNumbers && page.getClientRects().length){
+      const top=page.getBoundingClientRect().top;
+      const zoom=page.currentCSSZoom || 1;
+      let number=1;
+      for(const line of blocks.querySelectorAll(':scope > .block > .text')){
+        const rect=line.getBoundingClientRect();
+        if(!rect.height)continue;
+        const height=parseFloat(getComputedStyle(line).lineHeight);
+        const count=Math.max(1,Math.round(rect.height/(zoom*height)));
+        const label=make('span');
+        label.style.top=(rect.top-top)/zoom+'px';
+        label.style.lineHeight=rect.height/(zoom*count)+'px';
+        label.textContent=Array.from({length:count},()=>number++).join('\n');
+        fragment.append(label);
+      }
+    }
+    gutter.replaceChildren(fragment);
+  }
+  function scheduleNumbers(){
+    if(prefs.lineNumbers && !lineFrame)lineFrame=requestAnimationFrame(drawNumbers);
+  }
+  const numberResize=new ResizeObserver(scheduleNumbers);
+  const numberChanges=new MutationObserver(scheduleNumbers);
+  function watchNumbers(enabled){
+    numberResize.disconnect();
+    numberChanges.disconnect();
+    if(enabled){
+      for(const el of [page,blocks,scroll])numberResize.observe(el);
+      numberChanges.observe(blocks,{subtree:true,attributes:true,childList:true,characterData:true});
+      scheduleNumbers();
+    }else gutter.replaceChildren();
+  }
+  scroll.addEventListener('load',scheduleNumbers,{...listener,capture:true});
+  document.fonts.addEventListener('loadingdone',scheduleNumbers,listener);
+  listener.signal.addEventListener('abort',()=>{
+    numberResize.disconnect();numberChanges.disconnect();cancelAnimationFrame(lineFrame);
+  },{once:true});
   function applyPrefs(values){
     prefs.recentDays=periods.includes(values.recentDays)?values.recentDays:3;
     prefs.underlineCaret=values.underlineCaret===true;
+    prefs.lineNumbers=values.lineNumbers===true;
+    prefs.lineColumns=Number.isInteger(values.lineColumns)&&values.lineColumns>0&&values.lineColumns<=300?values.lineColumns:null;
+    page.classList.toggle('numbered',prefs.lineNumbers);
+    page.classList.toggle('customMeasure',Boolean(prefs.lineColumns));
+    page.style.setProperty('--writer-measure',(prefs.lineColumns || 1)+'ic');
+    watchNumbers(prefs.lineNumbers);
     prefs.writerTheme=themes.has(values.writerTheme)?values.writerTheme:'standard';
     writerThemes.apply(ui.host,palettes.get(prefs.writerTheme));
     if(prefs.writerTheme==='standard')ui.host.removeAttribute('data-theme');
@@ -101,8 +159,14 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     return select;
   }
   settingsMenu.querySelector('.commands').append(button('表示設定…',()=>{
-    const dlg=modal('表示設定','<label>画面の色テーマ　<select class="theme"></select></label><label class="period">最近の原稿の表示期間　</label><label><input type="checkbox"> カーソル行に下線を表示</label>');
+    const dlg=modal('表示設定','<label>画面の色テーマ　<select class="theme"></select></label><label class="period">最近の原稿の表示期間　</label><label><input type="checkbox"> カーソル行に下線を表示</label><label><input type="checkbox" class="numbers"> 本文に行番号を表示（折り返しを含む）</label><label>1行の文字数（全角の目安）　<input class="columns" type="number" min="1" max="300" step="1" placeholder="自動" style="width:6em"></label>');
     const days=periodSelect(),check=dlg.querySelector('input');dlg.querySelector('.period').append(days);
+    const numbers=dlg.querySelector('.numbers'),columns=dlg.querySelector('.columns');
+    numbers.onchange=()=>chrome.storage.local.set({lineNumbers:numbers.checked}).catch(e=>{sync();msg(e.message);});
+    columns.onchange=()=>{
+      if(!columns.reportValidity())return;
+      chrome.storage.local.set({lineColumns:columns.value===''?null:columns.valueAsNumber}).catch(e=>{sync();msg(e.message);});
+    };
     const theme=dlg.querySelector('.theme');
     const file=make('input');file.type='file';file.accept='.json,.jsonc';file.hidden=true;
     const load=button('VS Codeのテーマを読み込む…',()=>file.click());
@@ -118,7 +182,7 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
       }catch(e){dlg.querySelector('[role=status]').textContent=e.message;}finally{file.value='';}
     };
     theme.onchange=()=>chrome.storage.local.set({writerTheme:theme.value}).catch(e=>{sync();msg(e.message);});
-    const sync=()=>{theme.replaceChildren();for(const [id,name] of themes)theme.add(new Option(name,id));theme.value=prefs.writerTheme;days.value=String(prefs.recentDays);check.checked=prefs.underlineCaret;};sync();
+    const sync=()=>{theme.replaceChildren();for(const [id,name] of themes)theme.add(new Option(name,id));theme.value=prefs.writerTheme;days.value=String(prefs.recentDays);check.checked=prefs.underlineCaret;numbers.checked=prefs.lineNumbers;columns.value=prefs.lineColumns??'';};sync();
     ui.addEventListener('writer-display-changed',sync);
     dlg.addEventListener('close',()=>ui.removeEventListener('writer-display-changed',sync),{once:true});
     check.onchange=()=>chrome.storage.local.set({underlineCaret:check.checked}).catch(e=>{sync();msg(e.message);});
@@ -240,7 +304,7 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
   updateDestinations().catch(e=>msg(e.message));
   async function readDisplay(){
     const keys=await chrome.storage.local.getKeys();
-    const data=await chrome.storage.local.get(['recentDays','underlineCaret','writerTheme',...keys.filter(k=>k.startsWith(importPrefix))]);
+    const data=await chrome.storage.local.get([...Object.keys(prefs),...keys.filter(k=>k.startsWith(importPrefix))]);
     for(const [key,t] of Object.entries(data))if(key.startsWith(importPrefix)&&t?.palette){palettes.set(key,t);themes.set(key,t.name);}
     applyPrefs(data);
   }
