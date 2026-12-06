@@ -113,11 +113,11 @@ globalThis.writerArchive=(()=>{
  }
  async function store(root,d,check,media){
    return retryFile(async()=>{
-     if(check)await check();
-     return storeOnce(root,d,check,media);
+     const row=check?await check():null;
+     return storeOnce(root,d,check,media,row);
    });
  }
- async function storeOnce(root,d,check,media){
+ async function storeOnce(root,d,check,media,row){
    let group=safe(d.category);
    const parent=await directory(root,['記事'],true);
    // Existing user-created category directories may have their literal name.
@@ -129,7 +129,13 @@ globalThis.writerArchive=(()=>{
      }
      if(literal&&!prefixed)group=d.category;
    }
-   const folder=folderName(d),path=[group,folder], articles=await directory(root,['記事',...path],true);
+   // A series is an index label. Keep the verified on-disk location for this ID.
+   if(row?.d?.uid===d.uid && row.group && row.leaf){
+     group=row.group;
+     d.folder=row.leaf;
+     d.exportCategory=row.d.exportCategory||row.d.category;
+   }
+   const folder=row?.d?.uid===d.uid&&row.leaf?row.leaf:folderName(d),path=[group,folder], articles=await directory(root,['記事',...path],true);
    let images;
    const savedAssets=new Set();
    async function encode(p){
@@ -230,7 +236,7 @@ globalThis.writerArchive=(()=>{
  async function writeEdited(root,d){
    const edits=[...d.parts,...d.history].filter(p=>p.edited && p.file);
    if(!edits.length)return;
-   const folder=await directory(root,[safe(d.category),folderName(d)],true);
+   const folder=await directory(root,[safe(d.exportCategory||d.category),folderName(d)],true);
    for(const p of edits){
      const name=imgName(p);
      if(await sameSize(folder,name,p.file.size))continue;

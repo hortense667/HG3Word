@@ -82,7 +82,7 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     d.addEventListener('toggle',()=>{if(d.open)for(const other of header.querySelectorAll('details[open]'))if(other!==d)other.open=false;});
     list.addEventListener('click',()=>d.open=false);return d;
   }
-  const file=group('ファイル',['fresh','library','importText','importWord','write','saveAs','newTab','exit']);
+  const file=group('ファイル',['fresh','library','importText','importWord','write','moveSeries','saveAs','newTab','exit']);
   const settingsMenu=group('設定',['settings']);
   const periods=[1,3,7,14,30,90];
   const themes=new Map([['standard','標準（白）'],['paper','生成り'],['blue','淡い青'],['night','墨色（ダーク）']]);
@@ -217,7 +217,7 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     });outputs.querySelector('.commands').append(item);
   }
   const editMenu=group('編集',['undo','redo','heading','subheading','versions','cursor']);
-  const insert=group('挿入',['photo','photoSlot','noteLayout','listUL','listOL','codeBlock','mediaEmbed','video','quotation','attach','pdfRef','box','rule','page','legacy']);
+  const insert=group('挿入',['insertTextFile','photo','photoSlot','noteLayout','listUL','listOL','codeBlock','mediaEmbed','video','quotation','attach','pdfRef','box','rule','page','legacy']);
   const other=group('その他',['export','cmsSettings']);
   for(const el of [editMenu,insert,other])el.classList.add('editingOnly');
   for(const [id,name] of [['fresh','新規作成'],['library','開く']]){

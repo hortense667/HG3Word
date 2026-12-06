@@ -68,7 +68,16 @@ chrome.runtime.onMessage.addListener((req,sender,reply)=>{
   if(sender.id!==chrome.runtime.id || !sender.tab || sender.frameId!==0 ||
     !(sender.url===chrome.runtime.getURL('write.html') || new URL(sender.url).origin==='https://admin.ascii.jp'))return;
   if(req?.type==='writer-new-tab'){
-    chrome.tabs.create({windowId:sender.tab.windowId,url:chrome.runtime.getURL('write.html')}).then(()=>reply(true),e=>reply({error:e.message}));return true;
+    (async()=>{
+      const url=chrome.runtime.getURL('write.html'),windowId=sender.tab.windowId;
+      if(!req.task){await chrome.tabs.create({windowId,url});return;}
+      const tab=await chrome.tabs.create({windowId,url:'about:blank',active:false});
+      const key='writer-start-'+tab.id;
+      try{
+        await chrome.storage.session.set({[key]:req.task});
+        await chrome.tabs.update(tab.id,{url,active:true});
+      }catch(e){await chrome.storage.session.remove(key);throw e;}
+    })().then(()=>reply(true),e=>reply({error:e.message}));return true;
   }
   if(['pocket-list','pocket-put','pocket-get','pocket-delete','pocket-move'].includes(req?.type)){
     pocketRequest(req).then(value=>reply({value}),err=>reply({error:err.message}));return true;
