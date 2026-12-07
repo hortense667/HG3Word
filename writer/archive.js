@@ -111,6 +111,113 @@ globalThis.writerArchive=(()=>{
  function imagePath(media,group,leaf){
    return media?.layout==='direct'?[group,leaf]:['画像',group,leaf];
  }
+ const mdName='本文.md';
+ const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('');
+ async function readText(dir,name=mdName){
+   try{return await (await (await dir.getFileHandle(name)).getFile()).text();}
+   catch(e){if(e.name==='NotFoundError')return null;throw e;}
+ }
+ const conflict=()=>Error('本文.md が外部で変更または移動されました。上書きを中止しました。編集中の内容は別名で保存し、同期後に元の記事を開き直してください。');
+ async function verify(dir,hash){
+   const raw=await readText(dir);
+   if((raw===null?'':await digest(raw))!==(hash||''))throw conflict();
+   return raw;
+ }
+ const prefixes={text:'',heading:'## ',subheading:'### '};
+ function line(p,i){
+   const tag='<!-- hg3:'+i+':'+p.kind+' -->';
+   if(!Object.hasOwn(prefixes,p.kind))return tag+' '+String(p.caption||p.filename||p.file?.name||p.label||p.source||p.kind).replace(/[\r\n]+/g,' ');
+   let s=p.html||'';
+   if(!s.includes('<')){
+     const t=document.createElement('textarea');t.innerHTML=s;s=t.value;
+     if(/^(?:#{2,3} |\\)|<!-- hg3:|<(?:br|strong|a\s)/i.test(s))s=p.html.replace(/^(?=#{2,3} |\\)/,'\\');
+   }
+   return (p.sticky!==undefined?tag+' ':'')+prefixes[p.kind]+s.replace(/\r?\n/g,'<br>');
+ }
+ function renderMD(d){return ['# '+(d.title||'').replace(/[\r\n]/g,' '),...d.parts.map(line)].join('\n')+'\n';}
+ function cleanInline(s){
+   const esc=x=>x.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+   if(!/<(?:strong>|br>|a )/.test(s))return esc(s);
+   const t=document.createElement('template');t.innerHTML=s;
+   function clean(n){
+     if(n.nodeType===3)return esc(n.data);
+     const body=Array.from(n.childNodes,clean).join('');
+     if(n.nodeName==='BR')return '<br>';
+     if(n.nodeName==='STRONG')return '<strong>'+body+'</strong>';
+     if(n.nodeName==='A'&&/^https?:\/\//i.test(n.getAttribute('href')||''))return '<a href="'+esc(n.getAttribute('href')).replaceAll('"','&quot;')+'"'+(n.target==='_blank'?' target="_blank" rel="noopener"':'')+'>'+body+'</a>';
+     throw Error('本文.md の書式を確認してください。');
+   }
+   return Array.from(t.content.childNodes,clean).join('');
+ }
+ function parseMD(d,raw){
+   const lines=raw.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n'),head=lines.shift();
+   if(!head.startsWith('# ')||raw.includes('\uFFFD'))throw Error('本文.md は UTF-8 で、先頭に「# 題名」を残してください。');
+   const bad=()=>Error('写真・付箋・囲みなどの hg3 行が変わっています。元の印と順序を復元してください。');
+   const originals=new Map();
+   d.parts.forEach((p,i)=>{if(Object.hasOwn(prefixes,p.kind)&&p.sticky===undefined)originals.set(line(p,i),p.html);});
+   const markers=d.parts.map(line).filter(s=>s.startsWith('<!-- hg3:'));
+   const parts=lines.map(s=>{
+     if(originals.has(s))return {kind:s.startsWith('### ')?'subheading':s.startsWith('## ')?'heading':'text',html:originals.get(s)};
+     let base={};
+     if(s.startsWith('<!-- hg3:')){
+       const m=s.match(/^<!-- hg3:(\d+):\w+ --> /),old=markers.shift();
+       if(!m||!old?.startsWith(m[0]))throw bad();
+       base=d.parts[Number(m[1])];
+       if(!Object.hasOwn(prefixes,base.kind)){if(s!==old)throw bad();return base;}
+       s=s.slice(m[0].length);
+     }
+     if(s.includes('<!-- hg3:'))throw bad();
+     const kind=s.startsWith('### ')?'subheading':s.startsWith('## ')?'heading':'text';
+     return {...base,kind,html:cleanInline(s.slice(prefixes[kind].length).replace(/^\\(?=#{2,3} |\\)/,''))};
+   });
+   if(markers.length)throw bad();
+   return {...d,title:head.slice(2),parts,output:null};
+ }
+ async function commitMD(dir,record,old,expected,check){
+   const before=await verify(dir,expected),text=renderMD(record);
+   if(old&&!old.mdHash){
+     const name='原稿-'+old.updated+'-'+crypto.randomUUID()+'.json';
+     const content=JSON.stringify(old,null,2);
+     try{
+       await retryFile(async()=>{
+         const backup=await directory(dir,['旧形式'],true);
+         const prior=await readText(backup,name);
+         if(prior===content)return;
+         if(prior)throw Error('バックアップの内容が異なります。');
+         try{await write(backup,name,content);}
+         catch(e){
+           // A sync provider can report a failed close even after committing.
+           if(await readText(backup,name)===content)return;
+           throw e;
+         }
+         if(await readText(backup,name)!==content)throw new DOMException('退避内容を確認できません。','NotReadableError');
+       });
+     }catch(e){
+       throw Error('旧形式のバックアップを確認できず、本文の移行を中止しました。同期完了後に再実行してください。解除されない場合は保存先の空き容量と書き込み権限を確認してください。（'+e.name+'）');
+     }
+     const current=await retryFile(()=>latestRecord(dir));
+     if(JSON.stringify(current)!==JSON.stringify(old))throw Error('移行中に元の原稿が変わりました。同期後に開き直してください。');
+   }
+   record.mdHash=await digest(text);record.hg3Format='0.38';
+   if(check)await check();
+   await verify(dir,expected);
+   if(before!==text)await write(dir,mdName,text);
+   await verify(dir,record.mdHash);
+   try{await writeRecord(dir,record,check);}
+   catch(e){
+     if(before!==text && await readText(dir)===text){
+       if(before===null)await dir.removeEntry(mdName);
+       else await write(dir,mdName,before);
+     }
+     throw e;
+   }
+ }
+ async function migrate(root,row){
+   const dir=await directory(root,['記事',row.group,row.leaf]);
+   const old=await latestRecord(dir);
+   if(!old||old.uid!==row.d.uid||old.updated!==row.d.updated||old.mdHash)throw conflict();
+   await commitMD(dir,{...old},old,'');
+ }
  async function store(root,d,check,media){
    return retryFile(async()=>{
      const row=check?await check():null;
@@ -136,6 +243,7 @@ globalThis.writerArchive=(()=>{
      d.exportCategory=row.d.exportCategory||row.d.category;
    }
    const folder=row?.d?.uid===d.uid&&row.leaf?row.leaf:folderName(d),path=[group,folder], articles=await directory(root,['記事',...path],true);
+   await verify(articles,d.mdHash);
    let images;
    const savedAssets=new Set();
    async function encode(p){
@@ -156,20 +264,12 @@ globalThis.writerArchive=(()=>{
    if(d.output!=null)await write(articles,'本文.html',d.output);
    if(media)record.mediaStore={id:media.id,name:media.handle.name,layout:media.layout||'nested'};
    else delete record.mediaStore;
-   // Only refresh our own reference copy. Preserve edits made in Cursor.
-   const markdown=writerPublish.render(d).md;
-   let previousText=null;
-   try{previousText=await retryFile(async()=>(await (await articles.getFileHandle('本文（参照用）.md')).getFile()).text());}
-   catch(e){if(e.name!=='NotFoundError')throw e;}
-   const digest=async text=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text))),v=>v.toString(16).padStart(2,'0')).join('');
-   if(previousText===null||previousText===markdown||(await latestRecord(articles))?.mirrorHash===await digest(previousText)){
-     if(previousText!==markdown)await write(articles,'本文（参照用）.md',markdown);
-     record.mirrorHash=await digest(markdown);
-   }
-   await writeRecord(articles,record,check);
+   await commitMD(articles,record,row?.d,d.mdHash,check);
+   d.mdHash=record.mdHash;
    return ['記事',group,folder].join(' ／ ');
  }
- async function list(root,onIssue){
+ async function list(root,onIssue,all=false){
+   const found=[];
    const latest=new Map();
    function issue(path,error){
      if(!onIssue)throw error;
@@ -194,11 +294,18 @@ globalThis.writerArchive=(()=>{
      const d=await latestRecord(leaf);
      if(!d)return;
      if(!d.uid||!Array.isArray(d.parts))throw Error('原稿の形式を確認してください。');
+     if(all)found.push({d,group:group.name,leaf:leaf.name});
      if(!latest.has(d.uid)||latest.get(d.uid).d.updated<d.updated)latest.set(d.uid,{d,group:group.name,leaf:leaf.name});
    }));
-   return [...latest.values()];
+   return all?found:[...latest.values()];
  }
  async function load(root,{d,group,leaf},resolveMedia,getBackup){
+   if(d.mdHash){
+     const raw=await readText(await directory(root,['記事',group,leaf||d.uid]));
+     if(raw===null)throw conflict();
+     const hash=await digest(raw);
+     if(hash!==d.mdHash)d={...parseMD(d,raw),mdHash:hash};
+   }
    const loaded=new Map();
    let mediaRoot,backup;
    async function decode(p){
@@ -243,5 +350,36 @@ globalThis.writerArchive=(()=>{
      await write(folder,name,p.file);
    }
  }
- return {folderName,imagePath,store,list,load,saveEdited,stableDraft,ownFile};
+ async function changeRecord(root,row,patch,purge=false){
+   const dir=await directory(root,['記事',row.group,row.leaf]);
+   const d=await latestRecord(dir);
+   if(!d||d.uid!==row.d.uid||d.updated!==row.d.updated)throw Error('原稿が変更されました。再読込してください。');
+   if(!purge){
+     await writeRecord(dir,{...d,exportCategory:d.exportCategory||d.category,...patch,diskRevision:patch.updated});
+     return;
+   }
+   if(!d.trashedAt)throw Error('くずかごにない記事です。');
+   const files=[];
+   if(d.mdHash)await verify(dir,d.mdHash);
+   for await(const f of dir.values()){
+     if(f.kind!=='file')continue;
+     if(f.name==='原稿.json'||recoveryName.test(f.name)){
+       const record=await json(dir,f.name);
+       if(record.uid!==d.uid||record.updated>d.updated)throw Error('保存内容が変わりました。');
+       files.push([f.name,record.updated]);
+     }
+   }
+   // Remove only generated mirrors whose current contents still match this record.
+   for(const name of ['本文（参照用）.md','本文.html']){
+     try{
+       const file=await (await dir.getFileHandle(name)).getFile();
+       if(name==='本文.html' ? d.output!=null&&await file.text()===d.output :
+         d.mirrorHash&&Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await file.arrayBuffer())),x=>x.toString(16).padStart(2,'0')).join('')===d.mirrorHash)
+         await dir.removeEntry(name);
+     }catch(e){if(e.name!=='NotFoundError')throw e;}
+   }
+   if(d.mdHash){await verify(dir,d.mdHash);await dir.removeEntry(mdName);}
+   for(const [name] of files.sort((a,b)=>a[1]-b[1]))await dir.removeEntry(name);
+ }
+ return {cleanInline,migrate,renderMD,parseMD,changeRecord,folderName,imagePath,store,list,load,saveEdited,stableDraft,ownFile};
 })();

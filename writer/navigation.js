@@ -46,6 +46,11 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     const old=stored[id];
     keys[id]=Array.isArray(old)?[...new Set(old.filter(key=>typeof key==='string' && key))]:typeof old==='string' && old?[old]:[];
   }
+  ui.addEventListener('writer-settings-restored',()=>{
+    const sizes=pref('pane-zoom',{}),bindings=pref('cursor-keys',{});
+    for(const [el,name] of panes)setZoom(el,name,sizes[name]||100);
+    for(const id of Object.keys(actions))keys[id]=[bindings[id]||[]].flat();
+  },listener);
   function chord(e){return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.metaKey?'Meta':'',e.code].filter(Boolean).join('+');}
   desk.settingsMenu.querySelector('.commands').append(button('カーソルと削除キー…',()=>{
     const dlg=modal('カーソルと削除キー','<p>各操作の「＋追加」を押してキーを入力します。同じ操作に複数登録でき、登録済みのキーは × で個別に解除できます。英字キーには Ctrl または Alt を組み合わせます。移動時は Shift を加えると範囲を選択します。</p>');

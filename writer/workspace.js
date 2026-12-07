@@ -1,4 +1,4 @@
-globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,snapshot,modal,msg,selection,listener,revision,available,article}){
+globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,blocks,snapshot,modal,msg,selection,listener,revision,available,article}){
   const q=s=>ui.querySelector(s),header=q('header'),nav=q('nav'),scroll=q('#scroll');
   function make(tag,text){const el=document.createElement(tag);if(text)el.textContent=text;return el;}
   function button(text,fn){const b=make('button',text);b.type='button';b.onclick=fn;return b;}
@@ -57,7 +57,9 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     .clipRow{border-bottom:1px solid #d5dfd9;padding:4px 0}.clipTop{display:flex;align-items:center;gap:4px}
     .clipList .clipTop button{width:auto;margin:0}.clipList .clipTitle{flex:1;min-width:0;border:0;background:transparent}
     .clipGrip{cursor:grab;font-size:20px;color:#426154;padding:0 6px;user-select:none}.clipGrip:active{cursor:grabbing}
-    .clipList .compactActions{margin-left:auto;display:flex;gap:4px}.clipList .compactActions button{font-size:12px;padding:2px 6px;line-height:1.5}
+    .pocketTabs{display:flex;gap:5px;margin:8px 0}.pocketTabs button{flex:1;font-size:13px;padding:4px}
+    .pocketTabs button[aria-pressed=true]{font-weight:bold;background:var(--hg-active,#deeee6);box-shadow:inset 0 -2px var(--hg-accent,#38705a)}
+    .clipList .compactActions{flex-wrap:wrap;margin-left:auto;display:flex;gap:4px}.clipList .compactActions button{font-size:12px;padding:2px 6px;line-height:1.5}
     .clipRow.before{box-shadow:0 -3px #11684f}.clipRow.after{box-shadow:0 3px #11684f}
     .panelHead h2{margin-right:auto!important}.panelHead{justify-content:flex-start}
     .edge{writing-mode:vertical-rl;align-self:center;padding:14px 4px;touch-action:none;min-width:27px}
@@ -82,7 +84,7 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
     d.addEventListener('toggle',()=>{if(d.open)for(const other of header.querySelectorAll('details[open]'))if(other!==d)other.open=false;});
     list.addEventListener('click',()=>d.open=false);return d;
   }
-  const file=group('ファイル',['fresh','library','importText','importWord','write','moveSeries','saveAs','newTab','exit']);
+  const file=group('ファイル',['fresh','library','importText','importWord','write','moveSeries','saveAs','newTab','emptyTrash','exit']);
   const settingsMenu=group('設定',['settings']);
   const periods=[1,3,7,14,30,90];
   const themes=new Map([['standard','標準（白）'],['paper','生成り'],['blue','淡い青'],['night','墨色（ダーク）']]);
@@ -347,18 +349,142 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
   const panel=make('section');panel.id='pocketPanel';panel.hidden=true;rails.right.before(panel);
   addSleeve('right',toggle,panel,()=>setPanel(false));
   const head=make('div');head.className='panelHead';head.append(make('h2','ポケット'));
+  let common=false;
+  const tabs=make('div');tabs.className='pocketTabs';
+  const ownTab=button('この記事',()=>changeScope(false)),commonTab=button('共通',()=>changeScope(true));
+  tabs.append(ownTab,commonTab);
+  const drafts=new Map();
+  let pocketId=article();
+  const scopeKey=()=>common?'':pocketId;
+  function changeScope(next,id=article()){
+    if(memo.value)drafts.set(scopeKey(),memo.value);else drafts.delete(scopeKey());
+    common=next;pocketId=id;memo.value=drafts.get(scopeKey())||'';
+    listTicket++;resetDrag();clearDetail();list.replaceChildren();feedback.textContent='';
+    ownTab.textContent='この記事';commonTab.textContent='共通';
+    ownTab.setAttribute('aria-pressed',String(!common));commonTab.setAttribute('aria-pressed',String(common));
+    showForm(!!memo.value&&!panel.hidden);
+    if(!panel.hidden)listClips().catch(e=>feedback.textContent=e.message);
+  }
+  ui.addEventListener('writer-pocket-article',()=>changeScope(false),listener);
   const memo=make('textarea');memo.placeholder='書いておきたいこと';memo.setAttribute('aria-label','ポケットのメモ');
   const list=make('div'),detail=make('div'),feedback=make('p');list.className='clipList';feedback.setAttribute('role','status');
   const controls=make('div');controls.className='pocketActions';const saveMemo=button('メモを追加',async()=>{
-    const text=memo.value;if(!text.trim())return;
+    const text=memo.value,dest=scopeKey();if(!text.trim())return;
     saveMemo.disabled=true;
-    try{await store(edit.lines(text),text);if(memo.value===text){memo.value='';showForm(false);}await listClips();}catch(e){feedback.textContent=e.message;}finally{saveMemo.disabled=false;}
+    try{await store(edit.lines(text),text);if(dest===scopeKey()&&memo.value===text){memo.value='';showForm(false);}await listClips();}catch(e){feedback.textContent=e.message;}finally{saveMemo.disabled=false;}
   });
   const form=make('div'),add=button('＋追加',()=>showForm(form.hidden));
   function showForm(on){form.hidden=!on;add.setAttribute('aria-expanded',String(on));if(on)memo.focus();}
   head.append(add);controls.append(saveMemo,button('入力欄を畳む',()=>showForm(false)));
-  form.append(memo,controls);showForm(false);panel.append(head,form,feedback,list);
+  form.append(memo,controls);showForm(false);panel.append(head,tabs,form,feedback,list);
   const actions=make('div');actions.className='compactActions';
+  async function exportClips(){
+    const scope=scopeKey(),zip=new JSZip(),clips=[];
+    try{
+      const {rows}=await request('list',{scope});
+      if(!rows.length)return msg('このポケットは空です。');
+      for(const row of rows){
+        const payload=await request('get',{id:row.id,scope});
+        const items=payload.items.map((item,i)=>{
+          if(!item.file)return item;
+          const path='files/'+clips.length+'-'+i;
+          zip.file(path,item.file);
+          return {...item,file:{path,name:item.file.name,type:item.file.type,lastModified:item.file.lastModified}};
+        });
+        clips.push({id:row.id,preview:row.preview,items,left:payload.left,right:payload.right});
+      }
+      zip.file('pocket.json',JSON.stringify({format:'HG3Pocket1',scope,clips}));
+      const a=make('a');a.href=URL.createObjectURL(await zip.generateAsync({type:'blob'}));
+      a.download='ポケット-'+(scope||'共通')+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }catch(e){msg(e.message);}
+  }
+  function importClips(){
+    const input=make('input'),scope=scopeKey();input.type='file';input.accept='.zip';
+    input.onchange=async()=>{
+      try{
+        const zip=await JSZip.loadAsync(await input.files[0].arrayBuffer());
+        const data=JSON.parse(await zip.file('pocket.json').async('string'));
+        if(data.format!=='HG3Pocket1'||data.scope!==scope)throw Error('元の記事または共通ポケットを選んでください。');
+        const ids=new Set((await request('list',{scope})).rows.map(r=>r.id));
+        const clips=data.clips.filter(c=>!ids.has(c.id));
+        if(!clips.length)return msg('追加する項目はありません。');
+        if(!confirm(clips.length+' 件を追加します。ご自身で保存したポケットですか？'))return;
+        for(const c of clips.reverse()){
+          const items=[];
+          for(const item of c.items){
+            if(item.html!=null)item.html=writerArchive.cleanInline(item.html);
+            if(item.file){
+              const f=item.file;
+              item.file=new File([await zip.file(f.path).async('uint8array')],f.name,{type:f.type,lastModified:f.lastModified});
+            }
+            if(item.url&&!/^https?:\/\//i.test(item.url))item.url='';
+            items.push(item);
+          }
+          await request('put',{id:c.id,scope,preview:String(c.preview),payload:{items,left:!!c.left,right:!!c.right}});
+        }
+        msg('ポケットに追加しました。');
+      }catch(e){msg('ポケットの読込を中止しました。'+e.message);}finally{await listClips();}
+    };
+    input.click();
+  }
+  const portableMenu=make('details'),portableTitle=make('summary','ポケットの保存・読込');
+  portableMenu.append(portableTitle,button('ZIPに保存',exportClips),button('ZIPから追加',importClips));
+  const auto=make('input');auto.type='checkbox';auto.checked=localStorage.getItem('mini-auto')==='1';
+  const label=make('label');label.append(auto,' PC保存先にメモを自動出力');
+  async function pack(scope){
+    const notes=[],title=scope?snapshot().title:'共通';
+    const {rows}=await request('list',{scope});
+    for(const {id} of rows){
+      const payload=await request('get',{scope,id});
+      const text=payload.items.map(x=>{
+        if(x.file)return '';
+        if(x.html===undefined)return x.value||'';
+        const t=document.createElement('template');t.innerHTML=x.html;return t.content.textContent;
+      }).join('\n');
+      if(text.trim())notes.push({id,text});
+    }
+    return JSON.stringify({format:'HG3mini1',title,common:!scope,notes},null,2);
+  }
+  let serial=Promise.resolve();
+  function mirror(scope){
+    const root=miniRoot();
+    if(!auto.checked||!root)return;
+    serial=serial.then(async()=>{
+      if(scope&&scope!==article())return;
+      const content=await pack(scope);
+      const dir=await root.getDirectoryHandle('ポケット',{create:true});
+      const file=await dir.getFileHandle((scope||'共通')+'.mini.json',{create:true});
+      if(await (await file.getFile()).text()===content)return;
+      const stream=await file.createWritable();await stream.write(content);await stream.close();
+    }).catch(e=>msg('ポケット自動出力失敗 '+e.message));
+  }
+  auto.onchange=()=>{
+    if(auto.checked&&!miniRoot()){auto.checked=false;return msg('先に保存先を設定してください。');}
+    localStorage.setItem('mini-auto',auto.checked?'1':'0');mirror(scopeKey());
+  };
+  const send=button('miniへ保存',async()=>{
+    try{
+      const a=make('a');a.download='ポケット.mini.json';
+      a.href=URL.createObjectURL(new Blob([await pack(scopeKey())],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    }catch(e){msg(e.message);}
+  });
+  const receive=button('miniから追加',()=>{
+    const file=make('input');file.type='file';file.accept='.json';const scope=scopeKey();
+    file.onchange=async()=>{
+      try{
+        const data=JSON.parse(await file.files[0].text());
+        if(data.format!=='HG3mini1'||data.common!==!scope||!Array.isArray(data.notes)||!data.notes.every(n=>typeof n.id==='string'&&typeof n.text==='string'))throw Error('形式またはポケットの種類が違います。');
+        if(scope!==scopeKey()||!confirm(data.title+' のメモを「'+(scope?snapshot().title:'共通')+'」に追加しますか？'))return;
+        const ids=new Set((await request('list',{scope})).rows.map(x=>x.id));
+        for(const {id,text} of data.notes.reverse())if(!ids.has(id)){
+          await request('put',{scope,id,preview:text.slice(0,46),payload:edit.lines(text)});ids.add(id);
+        }
+        await listClips();msg('メモを追加しました。同じIDは除外しました。');
+      }catch(e){msg(e.message);}
+    };file.click();
+  });
+  portableMenu.append(make('p','miniとの交換（文字のみ）'),send,receive,make('br'),label);
+  list.before(portableMenu);
   const dragType='application/x-ascii-writer-pocket';
   let dragging=null;
   function resetDrag(){dragging=null;edit.clearPocketDrop();clearOrderLine();}
@@ -403,22 +529,26 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
   function clearDetail(){activeId=null;actions.replaceChildren();detail.replaceChildren();urls.forEach(u=>URL.revokeObjectURL(u));urls=[];}
   listener.signal.addEventListener('abort',clearDetail,{once:true});
   async function request(type,data={}){
-    const reply=await chrome.runtime.sendMessage({type:'pocket-'+type,...data});
-    if(!reply||reply.error)throw Error(reply?.error||'ポケットに接続できません。');return reply.value;
+    const reply=await chrome.runtime.sendMessage({type:'pocket-'+type,article:article(),scope:scopeKey(),...data});
+    if(!reply||reply.error)throw Error(reply?.error||'ポケットに接続できません。');if(['put','move','transfer','delete'].includes(type)){
+      const scope=data.scope??scopeKey();mirror(scope);if(type==='transfer')mirror(scope?'':article());
+    }
+    return reply.value;
   }
   let highlighted='',flashTimer;
-  async function store(payload,text){
+  async function store(payload,text,scope=panel.hidden?article():scopeKey()){
     const id=crypto.randomUUID();
-    await request('put',{id,preview:Array.from(text.replace(/\s+/g,' ').trim()).slice(0,46).join('')||'原稿の一部',payload});
+    await request('put',{id,scope,preview:Array.from(text.replace(/\s+/g,' ').trim()).slice(0,46).join('')||'原稿の一部',payload});
     clearTimeout(flashTimer);highlighted=id;toggle.classList.add('received');
     flashTimer=setTimeout(()=>{highlighted='';toggle.classList.remove('received');list.querySelector('.received')?.classList.remove('received');},2200);
   }
   function setPanel(on){
     showSleeve(panel,on);toggle.textContent='ポケット';
-    if(on)listClips().catch(e=>feedback.textContent=e.message);else{showForm(false);clearDetail();list.replaceChildren();listTicket++;}
+    if(on)changeScope(false);else{showForm(false);clearDetail();list.replaceChildren();listTicket++;}
   }
   async function listClips(){
-    const ticket=++listTicket;const rows=await request('list');if(ticket!==listTicket||panel.hidden)return;
+    const ticket=++listTicket;const {rows,counts}=await request('list');if(ticket!==listTicket||panel.hidden)return;
+    ownTab.textContent='この記事 '+counts[0];commonTab.textContent='共通 '+counts[1];
     list.replaceChildren();feedback.textContent=rows.length?'':'まだ項目がありません。';
     if(activeId&&!rows.some(r=>r.id===activeId))clearDetail();
     for(const row of rows){
@@ -452,7 +582,16 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
       else preview.append(make('p',[names[item.kind],item.value].filter(Boolean).join('　')));
     }
     preview.addEventListener('click',e=>{if(e.target.closest('a'))e.preventDefault();});
-    detail.append(preview);actions.append(button('コピー',()=>edit.copyPocket(payload).then(()=>feedback.textContent='コピーしました。本文に Ctrl+V で貼り付けられます。').catch(e=>feedback.textContent=e.message)),button('削除',async()=>{
+    const target=common?'この記事':'共通';
+    async function transfer(copy){
+      if(activeId!==id)return;
+      try{
+        await request('transfer',{id,copy});
+        if(activeId!==id)return;
+        clearDetail();await listClips();feedback.textContent=target+'に'+(copy?'コピー':'移動')+'しました。';
+      }catch(e){feedback.textContent=e.message;}
+    }
+    detail.append(preview);actions.append(button(target+'へ移動',()=>transfer(false)),button(target+'にコピー',()=>transfer(true)),button('クリップボードにコピー',()=>edit.copyPocket(payload).then(()=>feedback.textContent='コピーしました。本文に Ctrl+V で貼り付けられます。').catch(e=>feedback.textContent=e.message)),button('削除',async()=>{
       if(!confirm('この項目をポケットから削除しますか？'))return;
       try{await request('delete',{id});clearDetail();await listClips();}catch(e){feedback.textContent=e.message;}
     }),button('畳む',()=>{clearDetail();showActive();}));
@@ -668,5 +807,86 @@ globalThis.writerWorkspace=function({articleIndex,switchDraft,ui,edit,blocks,sna
   function refresh(){if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;place();placePlus();placeGuide();});}}
   for(const event of ['selectionchange','pointerup','keyup','focusin'])document.addEventListener(event,refresh,{...listener,capture:true});
   scroll.addEventListener('scroll',refresh,listener);window.addEventListener('resize',refresh,listener);
-  return {addSleeve,showSleeve,drawer,panel,editMenu,settingsMenu,prefs,periodSelect,help,make,button};
+  // Portable settings only. Never serialize drafts, credentials or directory handles.
+  const localPrefs={
+    'writer-pane-zoom':'{}','writer-cursor-keys':'{}','writer-research-delay':'3',
+    'writer-research-cloud':'gpt','writer-research-local':'words'
+  };
+  const allowedPrefs=[...Object.keys(prefs),'aiProvider','cmsOriginalSize'];
+  async function portableSettings(){
+    const keys=await chrome.storage.local.getKeys();
+    const values=await chrome.storage.local.get([...allowedPrefs,...keys.filter(k=>k.startsWith(importPrefix))]);
+    const local=Object.fromEntries(Object.entries(localPrefs).map(([k,v])=>[k,localStorage.getItem(k)??v]));
+    return {format:'HG3Word.settings',version:1,values:{...prefs,...values},local};
+  }
+  function validateSettings(data){
+    const check=ok=>{if(!ok)throw Error('HG3ワードの設定ファイルを確認してください。');};
+    check(data?.format==='HG3Word.settings'&&data.version===1&&data.values&&data.local);
+    const values={},local={};
+    for(const [key,v] of Object.entries(data.values)){
+      if(key.startsWith(importPrefix)){
+        check(typeof v?.name==='string'&&key===importPrefix+v.name&&v.name.length<=100&&typeof v.dark==='boolean');
+        const palette={};
+        for(const id of ['paper','panel','ink','muted','line','accent','active','selection','selection-ink']){
+          const color=v.palette?.[id];check(typeof color==='string'&&/^#(?:[a-f\d]{3,4}|[a-f\d]{6}|[a-f\d]{8})$/i.test(color));palette[id]=color;
+        }
+        values[key]={name:v.name,dark:v.dark,palette};continue;
+      }
+      check(allowedPrefs.includes(key));
+      if(key==='writerTheme')check(typeof v==='string'&&(themes.has(v)||(v.startsWith(importPrefix)&&Object.hasOwn(data.values,v))));
+      else if(key==='recentDays')check(periods.includes(v));
+      else if(key==='lineColumns')check(v===null||(Number.isInteger(v)&&v>0&&v<=300));
+      else if(key==='aiProvider')check(['local','gpt','gemini'].includes(v));
+      else check(typeof v==='boolean');
+      values[key]=v;
+    }
+    for(const [k,v] of Object.entries(data.local)){
+      check(Object.hasOwn(localPrefs,k)&&typeof v==='string');
+      if(k==='writer-research-delay')check(Number.isInteger(+v)&&+v>=1&&+v<=120);
+      else if(k==='writer-research-cloud')check(['gpt','gemini','web','ollama'].includes(v));
+      else if(k==='writer-research-local')check(['words','semantic'].includes(v));
+      else{
+        const obj=JSON.parse(v);check(obj&&typeof obj==='object'&&!Array.isArray(obj));
+        for(const [name,val] of Object.entries(obj)){
+          if(k==='writer-pane-zoom')check(['本文','原稿一覧','ポケット','インスピレーション','この記事の地図','原稿タイムマシン'].includes(name)&&Number.isFinite(val)&&val>=60&&val<=200);
+          else check(['left','right','up','down','home','end','paraHome','paraEnd','back','forward','line','paragraph'].includes(name)&&[val].flat().every(x=>typeof x==='string'&&x.length<80&&/^(Ctrl\+|Alt\+|Meta\+|Arrow|Home|End|Backspace|Delete|F\d)/.test(x)));
+        }
+      }
+      local[k]=v;
+    }
+    return {values,local};
+  }
+  settingsMenu.querySelector('.commands').append(button('設定の保存・復元…',()=>{
+    const dlg=modal('設定の保存・復元','<p>表示、配色、ペインの倍率、キー割り当て、資料検索の設定などをJSONで保存します。原稿、履歴、APIキー、公開先、フォルダーの指定は含みません。</p><button class="backup">設定を保存…</button> <button class="restore">設定を読み込む…</button><input hidden type="file" accept=".json">');
+    const file=dlg.querySelector('input'),status=dlg.querySelector('[role=status]');
+    dlg.querySelector('.backup').onclick=async()=>{
+      try{
+        const data=await portableSettings();validateSettings(data);
+        const a=make('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+        a.download='HG3Word_settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        status.textContent='設定ファイルのダウンロードを開始しました。';
+      }catch(e){status.textContent=e.message;}
+    };
+    dlg.querySelector('.restore').onclick=()=>{file.value='';file.click();};
+    file.onchange=async()=>{
+      if(!file.files.length)return;
+      try{
+        if(file.files[0].size>4000000)throw Error('設定ファイルが大きすぎます。');
+        const {values,local}=validateSettings(JSON.parse((await file.files[0].text()).replace(/^\uFEFF/,'')));
+        if(!confirm('「'+file.files[0].name+'」の設定を適用しますか？ 現在の設定を上書きします。原稿は変更しません。'))return;
+        const old=new Map(Object.keys(local).map(k=>[k,localStorage.getItem(k)]));
+        try{
+          for(const [k,v] of Object.entries(local))localStorage.setItem(k,v);
+          await chrome.storage.local.set(values);
+        }catch(e){for(const [k,v] of old)v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
+        ui.dispatchEvent(new Event('writer-settings-restored'));
+        status.textContent='設定を復元しました。他の原稿タブは保存してから開き直してください。';
+      }catch(e){status.textContent='読み込めませんでした。'+e.message;}
+    };
+  }));
+  async function keepResearch(text,toCommon=false){
+    await store(edit.lines(text),text,toCommon?'':article());
+    if(!panel.hidden)await listClips();
+  }
+  return {keepResearch,addSleeve,showSleeve,drawer,panel,editMenu,settingsMenu,prefs,periodSelect,help,make,button};
 };

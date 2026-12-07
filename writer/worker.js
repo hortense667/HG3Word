@@ -1,3 +1,4 @@
+importScripts('evolve-worker.js');
 chrome.action.onClicked.addListener(async tab => {
   if (!tab.url || new URL(tab.url).origin !== 'https://admin.ascii.jp' ||
       new URL(tab.url).searchParams.get('mode') !== 'detail' || !(await chrome.storage.local.get('publish-cms'))['publish-cms']) {
@@ -79,7 +80,7 @@ chrome.runtime.onMessage.addListener((req,sender,reply)=>{
       }catch(e){await chrome.storage.session.remove(key);throw e;}
     })().then(()=>reply(true),e=>reply({error:e.message}));return true;
   }
-  if(['pocket-list','pocket-put','pocket-get','pocket-delete','pocket-move'].includes(req?.type)){
+  if(['pocket-list','pocket-put','pocket-get','pocket-delete','pocket-move','pocket-transfer','pocket-release'].includes(req?.type)){
     pocketRequest(req).then(value=>reply({value}),err=>reply({error:err.message}));return true;
   }
   if(!['writer-lock','writer-release','writer-copy','writer-paste'].includes(req?.type))return;
@@ -107,21 +108,44 @@ async function pocketRequest(req){
     open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
   });
   try{return await new Promise((resolve,reject)=>{
-    const write=req.type==='pocket-put'||req.type==='pocket-delete';
-    const move=req.type==='pocket-move';
-    const tx=db.transaction(move?['summary']:write?['summary','body']:[req.type==='pocket-list'?'summary':'body'],write||move?'readwrite':'readonly');
-    let read;
-    if(move){
-      const store=tx.objectStore('summary'),all=store.getAll();
-      all.onsuccess=()=>{for(const row of movePocketRow(all.result,req.id,req.target,req.after))store.put(row,row.id);};
-    }else if(req.type==='pocket-put'){
-      tx.objectStore('summary').put({id:req.id,preview:req.preview,time:Date.now()},req.id);
-      tx.objectStore('body').put(req.payload,req.id);
-    }else if(req.type==='pocket-delete'){
-      for(const store of ['summary','body'])tx.objectStore(store).delete(req.id);
-    }else if(req.type==='pocket-list')read=tx.objectStore('summary').getAll();
-    else read=tx.objectStore('body').get(req.id);
-    tx.oncomplete=()=>resolve(req.type==='pocket-list'?orderedPocketRows(read.result):read?.result);tx.onabort=()=>reject(tx.error);
+    const scope=req.scope||'',write=!['pocket-get','pocket-list'].includes(req.type);
+    const tx=db.transaction(['summary','body'],write?'readwrite':'readonly');
+    const meta=tx.objectStore('summary'),body=tx.objectStore('body');
+    let result,problem;
+    const fail=()=>{problem=Error('項目が移動または削除されています。ポケットを開き直してください。');tx.abort();};
+    if(req.type==='pocket-put'){
+      meta.add({id:req.id,scope,preview:req.preview,time:Date.now()},req.id);
+      body.add(req.payload,req.id);
+    }else if(['pocket-list','pocket-move','pocket-release'].includes(req.type)){
+      const read=meta.getAll();
+      read.onsuccess=()=>{
+        const rows=read.result.filter(r=>(r.scope||'')===scope);
+        if(req.type==='pocket-list'){
+          const counts=[req.article,''].map(key=>read.result.filter(r=>(r.scope||'')===key).length);
+          result={rows:orderedPocketRows(rows),counts};
+        }else if(req.type==='pocket-release'){
+          if(scope)for(const row of rows)meta.put({...row,scope:''},row.id);
+        }else for(const row of movePocketRow(rows,req.id,req.target,req.after))meta.put(row,row.id);
+      };
+    }else{
+      const read=meta.get(req.id);
+      read.onsuccess=()=>{
+        const row=read.result;
+        if(!row||(row.scope||'')!==scope)return fail();
+        if(req.type==='pocket-delete'){meta.delete(req.id);body.delete(req.id);return;}
+        const data=body.get(req.id);
+        data.onsuccess=()=>{
+          if(!data.result)return fail();
+          if(req.type==='pocket-get'){result=data.result;return;}
+          const id=req.copy?crypto.randomUUID():row.id;
+          const target=scope?'':req.article;
+          if(!scope&&!target)return fail();
+          meta.put({id,scope:target,preview:row.preview,time:Date.now()},id);
+          if(req.copy)body.add(data.result,id);
+        };
+      };
+    }
+    tx.oncomplete=()=>resolve(result);tx.onabort=()=>reject(problem||tx.error);
   });}finally{db.close();}
 }
 

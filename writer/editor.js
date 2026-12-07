@@ -13,7 +13,7 @@
 .notePreview :is(ul,ol){margin:.25em 0;padding-left:1.8em}.notePreview li p{white-space:pre-wrap}
 .richFields{padding:10px;background:#f7f9f7}.richFields textarea{field-sizing:content;min-height:3em;font:inherit}
 .richMarker>button{font-size:12px;opacity:0}.richMarker:hover>button,.richMarker:focus-within>button{opacity:1}main{font:16px/1.8 system-ui,sans-serif;color:#242927;background:white;height:100vh;display:flex;flex-direction:column}header,nav{display:flex;align-items:center;gap:8px;padding:10px clamp(12px,4vw,60px);flex-wrap:wrap;border-bottom:1px solid #e4e8e6}header .identity{flex:1 1 230px;min-width:0}#title[hidden]{display:none}#currentTitle{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}#currentIds{font:12px/1.4 system-ui;color:#50645b;user-select:all}button{font:inherit;font-size:14px;border:1px solid #d2d9d5;border-radius:6px;background:white;color:#263630;padding:5px 11px;cursor:pointer}button:hover{background:#eff6f2}#status{font-size:13px;color:#375647;padding:4px clamp(12px,4vw,60px);white-space:pre-wrap}#scroll{overflow:auto;flex:1}article{width:min(710px,91%);margin:40px auto 24vh}#title{display:block;box-sizing:border-box;width:100%;field-sizing:content;min-height:1.5em;resize:none;overflow-wrap:anywhere;font:bold 32px/1.5 system-ui;border:0;outline:0;margin-bottom:18px}.block{position:relative;margin:12px 0}.text{min-height:1.8em;white-space:pre-wrap;overflow-wrap:anywhere;outline:0}.heading{font-size:25px;font-weight:bold}figure{margin:0;background:#f5f7f5;padding:12px}figure img{display:block;max-width:100%;max-height:420px;margin:auto}figure input:not([type=checkbox]){width:100%;font:inherit;border:0;border-bottom:1px solid #d7dfda;background:transparent}details,label{font-size:13px}summary{cursor:pointer}aside{margin:8px 0;color:#577065;border-top:1px dashed #a4b2a9;padding:4px}#fallback{width:100%;height:90px}a{color:#087859}button:disabled{opacity:.5}#blocks{outline:0}figure img{cursor:grab;-webkit-user-drag:element}.block.drop-before{box-shadow:0 -3px #11684f}.block.drop-after{box-shadow:0 3px #11684f}.caption{display:block;width:100%;field-sizing:content;min-height:1.8em;resize:none;overflow:hidden;overflow-wrap:anywhere;font:inherit;background:transparent;border:0;border-bottom:1px solid #d7dfda}.compactNext{margin-bottom:0}.compactNext+.block{margin-top:0}[hidden]{display:none!important}:host([data-start]) nav,:host([data-start]) #scroll,:host([data-start]) .doc,:host([data-start]) #export,:host([data-start]) #versions,:host([data-start]) #cursor{display:none}dialog{font:15px/1.55 system-ui;color:#24352e;border:1px solid #bdcdc4;border-radius:10px;padding:24px;width:min(700px,94vw);max-height:85vh;overflow:auto}dialog h2{margin:0 0 16px}dialog label{display:block;margin:10px 0}dialog input:not([type=checkbox]),dialog select{padding:6px;font:inherit;max-width:100%}.entry{display:block;text-align:left;width:100%;margin:6px 0}.filters{display:flex;gap:6px;flex-wrap:wrap}.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px;margin:6px 0}.comparison div{padding:8px;background:#f6f6f6}.comparison b{display:block}.comparison img{max-width:100%;max-height:150px;display:block}.comparison mark{background:#ffe39b}:host([data-start]) header{max-width:650px;margin:12vh auto;padding:32px;border:1px solid #d2d9d5;border-radius:10px}:host([data-start]) .identity{flex-basis:100%;font-size:24px;margin-bottom:12px}:host([data-start]) #fresh{background:#11684f;color:white}.text.subheading{font-size:1.12em;font-weight:bold}.text.heading{font-size:1.4em;font-weight:bold}</style>
-    <main><header><div class="identity"><b id="currentTitle"></b><div id="currentIds"></div><small id="folderHint" class="editingOnly" style="display:block;color:var(--hg-muted,#62736b);font-size:11px"></small></div><button id="resume" hidden>編集を再開</button><button id="newTab">別タブを開く</button><button id="fresh">新規作成</button><button id="importText">テキスト・Markdownを新規原稿として開く…</button><button id="insertTextFile">テキスト・Markdownを本文に挿入…</button><button id="importWord">Wordから取り込む…</button><button id="library">開く</button><button id="write" class="doc">保存</button><button id="moveSeries" class="doc editingOnly">連載を変更…</button><button id="saveAs" class="doc">別名で保存</button><button id="settings">保存先設定</button><button id="versions">版の履歴</button><button id="cursor">外部エディター連携</button><button id="cmsSettings">CMS画像サイズ…</button><button id="export">画像を登録して本文をコピー</button><button id="exit">閉じる</button></header>
+    <main><header><div class="identity"><b id="currentTitle"></b><div id="currentIds"></div><small id="folderHint" class="editingOnly" style="display:block;color:var(--hg-muted,#62736b);font-size:11px"></small></div><button id="resume" hidden>編集を再開</button><button id="newTab">別タブを開く</button><button id="fresh">新規作成</button><button id="importText">テキスト・Markdownを新規原稿として開く…</button><button id="insertTextFile">テキスト・Markdownを本文に挿入…</button><button id="importWord">Wordから取り込む…</button><button id="library">開く</button><button id="write" class="doc">保存</button><button id="moveSeries" class="doc editingOnly">連載を変更…</button><button id="emptyTrash">くずかごを空にする…</button><button id="saveAs" class="doc">別名で保存</button><button id="settings">保存先設定</button><button id="versions">版の履歴</button><button id="cursor">外部エディター連携</button><button id="cmsSettings">CMS画像サイズ…</button><button id="export">画像を登録して本文をコピー</button><button id="exit">閉じる</button></header>
     <nav><button id="undo" title="Ctrl+Z">元に戻す</button><button id="redo" title="Ctrl+Y / Ctrl+Shift+Z">やり直す</button><button id="ai">校正・書き換え</button><button id="heading">大見出し／本文</button><button id="subheading">小見出し／本文</button><button id="listUL">箇条書き</button><button id="listOL">番号付きリスト</button><button id="codeBlock">コード枠</button><button id="mediaEmbed">URL埋め込み</button><button id="noteLayout">noteの見出し画像・目次</button><button id="video">動画</button><button id="quotation">引用と出典</button><button id="attach">PDF・音声ファイル</button><button id="pdfRef">PDF添付メモ</button><button id="bold">太字</button><button id="link">リンク</button><button id="photo">＋ 写真</button><button id="box">＋ 囲み</button><button id="rule">＋ 区切り線</button><button id="photoSlot">写真の位置を指定</button><button id="legacy">原稿の記号を入力</button><button id="page">＋ 改ページ</button><input type="file" id="files" accept="image/*" multiple hidden></nav>
     <div id="status" role="status"></div><textarea id="fallback" readonly hidden></textarea><div id="scroll"><article><textarea id="title" rows="1" wrap="soft" placeholder="下書きのタイトル" aria-label="下書きのタイトル"></textarea><div id="blocks" contenteditable="true" role="textbox" aria-multiline="true" aria-label="本文"></div></article></div></main>`;
   const $=s=>ui.querySelector(s),blocks=$('#blocks');
@@ -33,7 +33,7 @@
   const archivedKey='writer-folder-handle-v03';
   let savedPath='';
   let mediaChoice=null;
-  let articleFolder='',cursorTail='',cursorState=null,editDir=null, lastDisk=0, dirty=false;
+  let mdHash='',articleFolder='',cursorTail='',cursorState=null,editDir=null, lastDisk=0, dirty=false;
   const recoveryKey='ascii-writer-resume:'+savedURL;
   const lifecycle=new AbortController();
   const writeSession=crypto.randomUUID();
@@ -66,7 +66,7 @@
       const button=document.createElement('button');
       button.textContent=label;button.onclick=()=>el.close(key);cancel.before(button);
     }
-    el.querySelector('button').focus();
+    if(choices.some(([key])=>key==='delete'))cancel.focus();else el.querySelector('button').focus();
     return new Promise(resolve=>el.addEventListener('close',()=>resolve(el.returnValue),{once:true}));
   }
   async function sameTab(task){
@@ -210,7 +210,7 @@
       default:return children;
     }
   }
-  function snapshot(){return {writeSession,savedPath,cover,noteToc,versions:[...versions],versionPhotos:[...versionPhotos],uid,folder:articleFolder,created,cursorState,cursorTail,diskRevision:lastDisk,updated:Date.now(),category,history:[...history],output,linkedPage,title:title.value,parts:Array.from(blocks.children,b=>{
+  function snapshot(){return {mdHash,writeSession,savedPath,cover,noteToc,versions:[...versions],versionPhotos:[...versionPhotos],uid,folder:articleFolder,created,cursorState,cursorTail,diskRevision:lastDisk,updated:Date.now(),category,history:[...history],output,linkedPage,title:title.value,parts:Array.from(blocks.children,b=>{
     if(b.dataset.kind==='attachment')return {...b.attachment};
     if(b.dataset.kind==='photo')return {...pictures.get(b),alt:b.querySelector('.alt').value,caption:b.querySelector('.caption').value,url:b.querySelector('.url').value,newtab:b.querySelector('.newtab').checked};
     if(b.dataset.kind==='legacy')return {kind:'legacy',source:b.querySelector('textarea').value};
@@ -241,7 +241,7 @@
       return copy;
     }
     const now=Date.now();
-    const copy=await writerArchive.stableDraft({...source,uid:id,title:name,category:group,
+    const copy=await writerArchive.stableDraft({...source,mdHash:"",uid:id,title:name,category:group,
       created:now,updated:now,diskRevision:0,folder:'',savedPath:'',linkedPage:'',output:null,cursorState:null,
       cover:source.cover?independent(source.cover):null,parts:source.parts.map(independent),
       versionPhotos:source.versionPhotos.map(independent),history:source.history.map(independent)});
@@ -262,7 +262,7 @@
     let data=snapshot();const dest=rootDir,edits=editDir,media=mediaChoice;
     queue=queue.catch(()=>{}).then(async()=>{
       data=await writerArchive.stableDraft(data);
-      if(data.uid===uid){data.diskRevision=lastDisk;data.folder=articleFolder;}
+      if(data.uid===uid){data.mdHash=mdHash;data.diskRevision=lastDisk;data.folder=articleFolder;}
       data.folder=writerArchive.folderName(data);
       data.updated=Math.max(data.updated,data.diskRevision+1);
       await storeBrowserDraft(data);
@@ -279,7 +279,7 @@
       try{data.savedPath=await writerArchive.store(dest,data,checkRevision,media);}
       catch(e){throw Error('ブラウザーに下書きを保存済み。PCフォルダー「'+dest.name+'」への保存に失敗しました。'+e.message);}
       data.diskRevision=data.updated;
-      if(uid===data.uid){articleFolder=data.folder;lastDisk=data.updated;savedPath=data.savedPath;showIdentity();}
+      if(uid===data.uid){mdHash=data.mdHash;articleFolder=data.folder;lastDisk=data.updated;savedPath=data.savedPath;showIdentity();}
       await storeBrowserDraft(data);
     });
     if(edits&&!deferDisk)queue=queue.then(async()=>{try{await writerArchive.saveEdited(edits,data);}catch(e){throw Error('下書き保存済み。加工画像の書き出し先「'+edits.name+'」への保存に失敗しました。'+e.message);}});
@@ -594,11 +594,13 @@
   function display(draft={},reset=true){
     ui.dispatchEvent(new Event("writer-stop-voice"));
     if(uid!==draft.uid)ui.dispatchEvent(new Event("writer-research-reset"));
-    if(uid!==draft.uid)editedSinceDisk=false;
+    const changingArticle=uid!==draft.uid;
+    if(changingArticle)editedSinceDisk=false;
     cover=draft.cover||null;noteToc=!!draft.noteToc;
     versions=draft.versions||[];versionPhotos=draft.versionPhotos||[];pairs=[];
     blocks.replaceChildren();pictures.clear();objectURLs.splice(0).forEach(u=>URL.revokeObjectURL(u));active=range=null;
-    savedPath=draft.savedPath||'';articleFolder=draft.folder||'';cursorTail=draft.cursorTail||'';cursorState=draft.cursorState||null;lastDisk=draft.diskRevision??draft.updated??0;dirty=false;uid=draft.uid||crypto.randomUUID();created=draft.created||Date.now();category=draft.category||'未分類';
+    mdHash=draft.mdHash||'';savedPath=draft.savedPath||'';articleFolder=draft.folder||'';cursorTail=draft.cursorTail||'';cursorState=draft.cursorState||null;lastDisk=draft.diskRevision??draft.updated??0;dirty=false;uid=draft.uid||crypto.randomUUID();created=draft.created||Date.now();category=draft.category||'未分類';
+    if(changingArticle)ui.dispatchEvent(new Event('writer-pocket-article'));
     output=draft.output??null;history=draft.history||[];linkedPage=draft.linkedPage||(offline?'':savedURL);title.value=draft.title||'';
     title.hidden=!title.value;
     showIdentity();
@@ -981,9 +983,83 @@
       }
     });
   }
-  async function articleIndex(onIssue){
+  function forgetDraft(id){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction('drafts','readwrite');
+      tx.objectStore('drafts').delete('article:'+id);
+      tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error);
+    });
+  }
+  async function updateCard(row,patch,purge=false,knownDisk){
+    const id=row.id;
+    if(id===heldArticle)throw Error('編集中の原稿を閉じてください。');
+    await lockMessage('writer-lock',id);
+    try{
+      const backup=await browserBackup(id);
+      const matches=(knownDisk|| (rootDir?await writerArchive.list(rootDir,undefined,true):[])).filter(x=>x.d.uid===id);
+      if(matches.length>1)throw Error('同じ原稿IDの保存先が複数あります。');
+      const disk=matches[0],latest=disk&&(!backup||disk.d.updated>=backup.updated)?disk.d:backup;
+      if(!latest||latest.updated!==row.updated||latest.trashedAt!==row.trashedAt)throw Error('一覧が更新されました。もう一度お試しください。');
+      if(!disk&&backup.savedPath)throw Error('元の保存フォルダーを確認してください。');
+      if(purge){
+        if(!latest.trashedAt)throw Error('削除対象ではありません。');
+        const released=await chrome.runtime.sendMessage({type:'pocket-release',scope:id});
+        if(!released||released.error)throw Error(released?.error||'ポケットを共通に移せません。');
+        if(disk)await writerArchive.changeRecord(rootDir,disk,null,true);
+        await forgetDraft(id);
+        localStorage.removeItem('writer-opened:'+id);
+        localStorage.setItem('writer-purged:'+id,'1');
+        if(readRecovery()?.uid===id){sessionStorage.removeItem(recoveryKey);$('#resume').hidden=true;}
+      }else{
+        const updated=Math.max(Date.now(),latest.updated+1);
+        if(disk)await writerArchive.changeRecord(rootDir,disk,{...patch,updated});
+        if(backup){
+          const stamp=!disk?updated:latest===backup?updated+1:backup.updated===disk.d.updated?updated:backup.updated;
+          await storeBrowserDraft({...backup,...patch,updated:stamp,diskRevision:disk?(stamp<updated?backup.diskRevision:updated):0});
+        }
+      }
+      if(purge||patch?.trashedAt)localStorage.removeItem('writer-workdeck:v1:'+id);
+    }finally{await lockMessage('writer-release',id);}
+  }
+  async function cardAction(row,kind){
+    if(busy||opened)return;
+    if(kind==='move'){
+      const el=modal('連載を変更','<p class="subject"></p><label>移動先 <select></select></label><input hidden placeholder="新しい媒体・連載名"><button class="go">変更する</button>');
+      const cat=el.querySelector('select'),name=el.querySelector('input');
+      el.querySelector('.subject').textContent=row.name+'　／　'+row.group;
+      try{for(const c of await categories())cat.add(new Option(c,c));}
+      catch(e){el.querySelector('[role=status]').textContent=e.message;return;}
+      cat.add(new Option('＋ 新しい媒体・連載',''));cat.value=row.group;
+      cat.onchange=()=>{name.hidden=!!cat.value;if(!cat.value)name.focus();};
+      action(el,el.querySelector('.go'),async()=>{
+        const category=cat.value||name.value.trim();
+        if(!category)throw Error('連載名を入力してください。');
+        if(category!==row.group)await updateCard(row,{category});
+        el.close();await refreshDecks();ui.dispatchEvent(new Event('writer-index-changed'));
+      });return;
+    }
+    await updateCard(row,{trashedAt:kind==='trash'?Date.now():null});
+    await refreshDecks();ui.dispatchEvent(new Event('writer-index-changed'));
+  }
+  $('#emptyTrash').onclick=async()=>{
+    if(busy)return;
+    busy=true;
+    try{
+      const issues=[],items=(await articleIndex(path=>issues.push(path),true)).filter(x=>x.trashedAt);
+      if(issues.length)throw Error('保存先をすべて確認できません。再接続してからお試しください。');
+      if(!items.length){msg('くずかごは空です。');return;}
+      const answer=await question('くずかごを空にしますか？',items.length+'件を完全に削除します。元に戻せません。ブラウザーの下書き、PCの本文.md、原稿データと未変更の参照用ファイルが対象です。旧形式のバックアップと別保存の画像・添付は残ります。 '+items.slice(0,4).map(x=>'「'+x.name+'」').join('、')+(items.length>4?' ほか'+(items.length-4)+'件':''),[['delete','完全に削除する']]);
+      if(answer!=='delete')return;
+      const disk=rootDir?await writerArchive.list(rootDir,undefined,true):[];
+      const failures=[];
+      for(const item of items)try{await updateCard(item,null,true,disk);}catch(e){failures.push(item.name+'（'+e.message+'）');}
+      await refreshDecks();ui.dispatchEvent(new Event('writer-index-changed'));
+      msg(failures.length?failures.length+'件は削除できませんでした。'+failures[0]:'くずかごを空にしました。');
+    }catch(e){msg(e.message);}finally{busy=false;}
+  };
+  async function articleIndex(onIssue,includeTrash=false){
     const rows=await records(onIssue);
-    return rows.map(({d,group:diskGroup,leaf})=>{
+    return rows.filter(({d})=>includeTrash||!d.trashedAt).map(({d,group:diskGroup,leaf})=>{
       let recent=0;
       try{recent=Number(localStorage.getItem('writer-opened:'+d.uid))||0;}catch{}
       const name=readable(d),group=d.category||'未分類';
@@ -1001,7 +1077,7 @@
         for(const segment of writerArchive.imagePath(d.mediaStore,diskGroup,leaf||d.uid))dir=await dir.getDirectoryHandle(segment);
         return (await dir.getFileHandle(photo.asset)).getFile();
       }:null;
-      return {id:d.uid,name,group,search,thumbnail,created:d.created,updated:d.updated,recent,snippet};
+      return {id:d.uid,trashedAt:d.trashedAt,name,group,search,thumbnail,created:d.created,updated:d.updated,recent,snippet};
     });
   }
   async function switchDraft(id){
@@ -1022,7 +1098,7 @@
     try{
       if(!await beforeSwitch())return;
       const chosen=(await records()).find(x=>x.d.uid===id);
-      if(!chosen)throw Error('原稿が見つかりません。原稿一覧を開き直してください。');
+      if(!chosen||chosen.d.trashedAt)throw Error('原稿が見つかりません。原稿一覧を開き直してください。');
       if(!opened||uid!==id||(chosen.group && chosen.d.updated>lastDisk))
         await openArticle(id,()=>chosen.group?writerArchive.load(rootDir,chosen,resolveMedia,browserBackup):chosen.d);
       screen(true);showIdentity();
@@ -1147,6 +1223,7 @@
   async function recover(){
     const info=readRecovery();if(!info || opened)return;
     const r=(await records()).find(x=>x.d.uid===info.uid);
+    if(r?.d.trashedAt||(!r&&localStorage.getItem('writer-purged:'+info.uid)))throw Error('この記事はくずかごに移動または削除されています。');
     let d=r?.group?await writerArchive.load(rootDir,r,resolveMedia,browserBackup):r?.d;
     const journal=info.draft;let restoredEdits=false;
     if(journal && (!d || journal.updated>d.updated)){
@@ -1175,12 +1252,40 @@
   }
   resume.onclick=async()=>{resume.disabled=true;try{await recover();}catch(e){msg(e.message);}finally{resume.disabled=false;}};
   const recovery=readRecovery();resume.hidden=!recovery;if(recovery)resume.textContent='編集を再開　'+(recovery.title||'無題の原稿');
-  const desk=writerWorkspace({articleIndex,switchDraft,ui,edit,blocks,snapshot,modal,msg,selection,listener,revision:()=>revision,available:()=>opened&&!busy,article:()=>uid});
-  writerResearch({ui,blocks,edit,title,desk,setting,article:()=>uid,listener});
+  const desk=writerWorkspace({miniRoot:()=>rootDir,articleIndex,switchDraft,ui,edit,blocks,snapshot,modal,msg,selection,listener,revision:()=>revision,available:()=>opened&&!busy,article:()=>uid});
+  $('#saveAs').after(desk.button('本文.md を再読込',async()=>{
+    if(busy)return;
+    try{
+      if(!opened||!rootDir||!mdHash)throw Error('保存先のある記事を開き、一度保存してください。');
+      if(dirty||editedSinceDisk)throw Error('編集中です。別名で保存してから元の記事を開いてください。');
+      busy=true;$('main').inert=true;await queue;
+      const row=(await writerArchive.list(rootDir)).find(r=>r.d.uid===uid);
+      if(!row)throw Error('記事が見つかりません。');
+      const d=await writerArchive.load(rootDir,row,resolveMedia,browserBackup);
+      display(d);msg('本文.md を読み込みました。');
+    }catch(e){msg(e.message);}finally{busy=false;$('main').inert=false;}
+  }),desk.button('旧原稿を Markdown に移行…',async()=>{
+    if(busy)return;
+    if(!rootDir||opened)return msg('保存先を設定し、原稿を閉じてトップ画面で実行してください。');
+    busy=true;
+    try{
+      const rows=(await records()).filter(r=>r.group&&!r.d.mdHash&&!r.d.trashedAt);
+      if(!rows.length)return msg('移行できる旧原稿はありません。');
+      if(!confirm(rows.length+' 件に本文.md を作成します。元のデータは各記事の「旧形式」に残します。同期が完了していますか？'))return;
+      let n=0;const failed=[];
+      for(const r of rows){
+        try{await lockMessage('writer-lock',r.d.uid);
+          try{await writerArchive.migrate(rootDir,r);n++;}finally{await lockMessage('writer-release',r.d.uid);}
+        }catch(e){failed.push(r.d.title+' '+e.message);}
+      }
+      msg(n+' 件移行しました。'+(failed.length?'未移行 '+failed.length+' 件。再実行時は移行済みの記事を除きます。'+failed.join(' ／ '):''));
+    }catch(e){msg(e.message);}finally{busy=false;}
+  }));
+  writerResearch({ui,blocks,edit,desk,setting,article:()=>uid,listener});
   writerNavigation({ui,blocks,edit,desk,changed,modal,msg,listener,available:()=>opened&&!busy,article:()=>uid});
   $('#scroll').addEventListener('scroll',deferPosition,listener);
   for(const ev of ['keyup','pointerup','input'])blocks.addEventListener(ev,deferPosition,listener);
-  refreshDecks=writerDecks({ui,articleIndex,switchDraft,msg,listener,prefs:desk.prefs,periodSelect:desk.periodSelect});
+  refreshDecks=writerDecks({ui,cardAction,articleIndex,switchDraft,msg,listener,prefs:desk.prefs,periodSelect:desk.periodSelect});
   screen(false);
   if(offline){
     try{
