@@ -4,3 +4,5 @@ __pycache__/
 *.pyc
 .env
 .env.*
+# HG3 Evolve (the engine of the "?"; evolve-host\get-hg3evolve.cmd downloads it)
+evolve-host/hg3evolve/

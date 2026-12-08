@@ -1,4 +1,4 @@
-importScripts('evolve-worker.js');
+importScripts('evolve.js');
 chrome.action.onClicked.addListener(async tab => {
   if (!tab.url || new URL(tab.url).origin !== 'https://admin.ascii.jp' ||
       new URL(tab.url).searchParams.get('mode') !== 'detail' || !(await chrome.storage.local.get('publish-cms'))['publish-cms']) {

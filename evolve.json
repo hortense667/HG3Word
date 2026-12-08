@@ -1,0 +1,19 @@
+{
+  "name": "HG3 Word",
+  "nameJa": "HG3ワード",
+  "app": "writer",
+  "version": "manifest.json",
+  "language": "ja",
+  "rules": "evolve-host/EVOLVE.md",
+  "shell": "evolve.js",
+  "button": "tab",
+  "preset": "chrome-extension",
+  "permissions": ["nativeMessaging", "contextMenus", "storage"],
+  "protect": ["ai-host"],
+  "fullReload": ["manifest.json", "worker.js"],
+  "native": { "name": "jp.ascii.writer_evolve" },
+  "inject": [
+    { "file": "write.html", "text": "<script src=\"evolve.js\"></script>", "after": ["<meta charset=\"utf-8\">", "<head>"] },
+    { "file": "worker.js", "text": "importScripts('evolve.js');", "where": "first-line" }
+  ]
+}
