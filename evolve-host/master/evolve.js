@@ -10,7 +10,8 @@
   addEventListener('error', e => noteError(`${e.message} (${(e.filename || '').split('/').pop()}:${e.lineno})`));
   addEventListener('unhandledrejection', e => noteError('Promise: ' + (e.reason && e.reason.message || e.reason)));
 
-  let ui = null, port = null, busy = false, gen = null, ver = '';
+  let ui = null, port = null, busy = false, gen = null, ver = '', pending = '';
+  const NOTICE = 'evolve-notice';  // 読み直しをまたいで、最後の報告（起こりうること・取り込みの結果）を見せる
 
   const CSS = `
     :host { all: initial; }
@@ -49,6 +50,11 @@
       background: #111; color: #ddd; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
     .log .tool { color: #8cf; } .log .error { color: #f88; } .log .sys { color: #8f8; }
     ol { display: none; max-height: 160px; overflow: auto; margin: 0; padding-left: 2.2em; font-size: 12px; }
+    .log .risk { color: #fc6; }
+    .update { display: none; padding: 8px 10px; border-radius: 8px; background: #fff4e0; color: #7a4a00; font-size: 13px; line-height: 1.5; }
+    .update.on { display: block; }
+    .update button { margin-top: 6px; padding: 5px 12px; border-radius: 8px; border: 1px solid #c80; background: #f90; color: #fff; font-size: 13px; cursor: pointer; }
+    .row.sub button { padding: 4px 10px; font-size: 12px; }
   `;
 
   function build() {
@@ -59,6 +65,7 @@
       <button class="q" title="HG3ワードを進化させる">？<span class="dot"></span></button>
       <div class="panel">
         <h1>HG3ワードをどう進化させますか？<small class="genlabel"></small></h1>
+        <div class="update"><span class="updtext"></span><br><button class="updbtn">新しい版に取り込む</button></div>
         <textarea placeholder="例：デックの画面に、今日書いた文字数を出して"></textarea>
         <label class="errs"><input type="checkbox" class="senderr" checked> 発生中のエラー（<span class="errn">0</span>件）も伝えて直してもらう</label>
         <div class="row">
@@ -67,6 +74,11 @@
           <span class="spacer"></span>
           <button class="undo" title="ひとつ前の世代に戻す">↶ 戻す</button>
           <button class="histbtn">系譜</button>
+        </div>
+        <div class="row sub">
+          <button class="exportbtn" title="これまでの進化を、ほかの人も読み込めるファイルにする（ダウンロード フォルダー）">進化を書き出す</button>
+          <button class="importbtn" title="ほかの人の進化パックを、いまの HG3ワードに当て直す">進化パックを読み込む</button>
+          <input type="file" class="importfile" accept=".json,application/json" hidden>
         </div>
         <p class="note">進化が終わると画面を読み直します。書きかけの原稿は保存してから。</p>
         <ol start="0"></ol>
@@ -77,6 +89,8 @@
       host, q: $('.q'), name: $('.name'), gen: $('.gen'), genlabel: $('.genlabel'), panel: $('.panel'),
       req: $('textarea'), go: $('.go'), cancel: $('.cancel'), undo: $('.undo'), histbtn: $('.histbtn'),
       hist: $('ol'), log: $('.log'), errs: $('.errs'), errn: $('.errn'), dot: $('.dot'), senderr: $('.senderr'),
+      update: $('.update'), updtext: $('.updtext'), updbtn: $('.updbtn'),
+      exportbtn: $('.exportbtn'), importbtn: $('.importbtn'), importfile: $('.importfile'),
     };
     els.log_ = (text, cls) => {
       const d = document.createElement('div');
@@ -106,6 +120,21 @@
     els.cancel.onclick = () => post({ cmd: 'cancel' });
     els.undo.onclick = () => { if (confirm('HG3ワードをひとつ前の世代に戻しますか？')) post({ cmd: 'undo' }); };
     els.histbtn.onclick = () => history(els.hist.style.display !== 'block');
+    els.updbtn.onclick = () => {
+      if (!confirm('これまでの進化を、新しい版の上に当て直します。\n機械的に当たらないものは Claude Code が作り直します（その分の利用枠を使います）。\n始めますか？')) return;
+      els.log.textContent = '';
+      post({ cmd: 'update' });
+    };
+    els.exportbtn.onclick = () => post({ cmd: 'export' });
+    els.importbtn.onclick = () => els.importfile.click();
+    els.importfile.onchange = async () => {
+      const f = els.importfile.files[0];
+      els.importfile.value = '';
+      if (!f) return;
+      if (!confirm(`「${f.name}」の進化を、いまの HG3ワードに当て直します。\nほかの人が作った変更です。中身（系譜とログ）を確かめ、気に入らなければ「戻す」で戻してください。\n始めますか？`)) return;
+      els.log.textContent = '';
+      post({ cmd: 'import', text: await f.text() });
+    };
     return els;
   }
 
@@ -124,7 +153,18 @@
   function setBusy(b) {
     busy = b;
     ui.q.classList.toggle('busy', b);
-    ui.go.disabled = b; ui.undo.disabled = b; ui.req.disabled = b; ui.cancel.disabled = !b;
+    ui.go.disabled = b || !!pending; ui.undo.disabled = b || !!pending; ui.req.disabled = b; ui.cancel.disabled = !b;
+    ui.updbtn.disabled = b; ui.exportbtn.disabled = b || !!pending; ui.importbtn.disabled = b || !!pending;
+  }
+  // writer フォルダーに新しい版が上書きされていたら、進化を取り込むよう促す
+  function setPending(v) {
+    pending = v || '';
+    ui.update.classList.toggle('on', !!pending);
+    ui.updtext.textContent = pending
+      ? `HG3ワード ${pending} が上書きされています。これまでの「？」の進化を、新しい版に取り込みましょう。取り込むまで進化と「戻す」は休みます。`
+      : '';
+    if (pending) { ui.panel.classList.add('open'); ui.dot.style.display = 'block'; }
+    setBusy(busy);
   }
 
   function connect() {
@@ -151,6 +191,9 @@
   }
 
   function reloadSoon(full) {
+    // 読み直すとログが消えるので、最後の報告を取っておいて、読み直したあとに出す
+    const lines = [...ui.log.children].slice(-60).map(d => ({ text: d.textContent, cls: d.className }));
+    chrome.storage.local.set({ [NOTICE]: lines });
     setTimeout(async () => {
       if (full) {
         await chrome.storage.local.set({ 'evolve-reopen': true });
@@ -165,6 +208,7 @@
     if (m.type === 'status') {
       ui.host.style.display = '';  // 進化ホストから返事があったので表示する
       if ('generation' in m) setGen(m.generation, m.version);
+      if ('pendingUpdate' in m) setPending(m.pendingUpdate);
       setBusy(!!m.running);
       if (m.request) ui.log_('▶ ' + m.request, 'sys');
     } else if (m.type === 'log') {
@@ -180,8 +224,15 @@
       setBusy(false);
       if (m.generation != null) setGen(m.generation, m.version);
       if (!m.ok) { ui.log_('✖ 途中で止まりました。元の世代のままです。' + (m.error ? '\n' + m.error : ''), 'error'); return; }
+      if (m.job) setPending('');
       if (!m.changed) { ui.log_('（変更はありませんでした）', 'sys'); return; }
-      ui.log_(m.undo ? `↶ 第${m.generation}世代に戻しました。読み直します…` : `✔ 第${m.generation}世代になりました。読み直します…`, 'sys');
+      if (m.risks && !/^特になし/.test(m.risks.trim())) {
+        ui.log_('⚠ 起こりうること\n' + m.risks, 'risk');
+        ui.log_('気に入らなければ「↶ 戻す」で、ひとつ前の世代に戻せます。', 'risk');
+      }
+      ui.log_(m.undo ? `↶ 第${m.generation}世代に戻しました。読み直します…`
+        : m.job ? `✔ ${m.job}：終わりました（いま第${m.generation}世代）。読み直します…`
+        : `✔ 第${m.generation}世代になりました。読み直します…`, 'sys');
       if (!m.undo) ui.req.value = '';
       busy = true;  // 読み直すまでの間に二重に押させない
       reloadSoon(m.fullReload);
@@ -196,6 +247,13 @@
     document.documentElement.appendChild(ui.host);
     ui.showErrors();
     connect();
+    chrome.storage.local.get(NOTICE).then(r => {
+      const lines = r && r[NOTICE];
+      if (!lines || !lines.length) return;
+      chrome.storage.local.remove(NOTICE);
+      for (const l of lines) ui.log_(l.text, l.cls);
+      ui.panel.classList.add('open');
+    }).catch(() => {});
     // HG3ワードが画面を作り直して名札が外れたら、付け直す
     new MutationObserver(() => {
       if (!ui.host.isConnected) document.documentElement.appendChild(ui.host);
