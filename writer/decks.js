@@ -117,7 +117,7 @@ globalThis.writerDecks=function({ui,cardAction,articleIndex,switchDraft,msg,list
       actions(div,row);recent.wrap.append(div);
     }
     if(issues.length){
-      recent.wrap.append(make('p','一部の保存先を確認できません：'+issues.slice(0,3).join('、')+(issues.length>3?' ほか'+(issues.length-3)+'件':'')+'。元の保存先が開ける状態で再読込してください。'),button('再読込',refresh),button('保存先設定',()=>ui.querySelector('#settings').click()));
+      recent.wrap.append(make('p','一部の保存先を確認できません：'+issues.slice(0,3).join('、')+(issues.length>3?' ほか'+(issues.length-3)+'件':'')+'。元の保存先が開ける状態で再読込してください。'),button('再接続',()=>ui.dispatchEvent(new Event('writer-reconnect-root'))),button('再読込',refresh),button('保存先設定',()=>ui.querySelector('#settings').click()));
     }
     if(!latest.length&&!issues.length)recent.wrap.append(make('p',trash?'くずかごは空です。':'この'+prefs.recentDays+'日間に作成・更新・参照した原稿はありません。'));
     work.head.append(button('＋ 原稿を追加',picker));

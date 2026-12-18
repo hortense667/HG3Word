@@ -43,7 +43,7 @@
     const reply=await chrome.runtime.sendMessage({type,id});
     if(!reply || reply.error)throw Error(reply?.error||'原稿の使用状況を確認できません。');
   }
-  let refreshDecks=()=>{},rootPermissionMissing=false;
+  let refreshDecks=()=>{},rootPermissionMissing=false,rememberedRoot=null;
   let lastMark=null,positionTimer;
   function persistPosition(){
     clearTimeout(positionTimer);
@@ -85,16 +85,41 @@
       const answer=await question('編集中の記事を保存しますか？','「'+(title.value.trim()||'無題の原稿')+'」'+(rootDir?' の変更を「'+rootDir.name+'」に保存します。':' の変更はまだPCの原稿フォルダーに保存されていません。'),choices);
       if(!answer)return false;
       if(answer==='save'){
-        if(!rootDir){
-          let dir;
-          try{dir=await showDirectoryPicker({mode:'readwrite'});}
-          catch(e){if(e.name==='AbortError')return false;throw e;}
-          await setting(dir);rootDir=dir;rootPermissionMissing=false;showIdentity();
-        }
+        if(!rootDir&&!await ensureRoot())return false;
         await save();
       }
     }
     await flush();return true;
+  }
+  // Drafts are edited only with a save folder on disk. The browser keeps the last folder;
+  // after a restart Chrome asks again for permission, so reconnect instead of picking again.
+  async function useRoot(dir){
+    await setting(dir);rootDir=rememberedRoot=dir;rootPermissionMissing=false;
+    try{await chrome.storage.local.set({saveFolderName:dir.name});}catch{}
+    if(opened)showIdentity();else refreshDecks();
+  }
+  async function reconnectRoot(){
+    if(rootDir)return true;
+    if(!rememberedRoot)return false;
+    let state='denied';
+    try{state=await rememberedRoot.requestPermission({mode:'readwrite'});}catch{} // needs a click; fails quietly otherwise
+    if(state!=='granted')return false;
+    await useRoot(rememberedRoot);msg('保存フォルダー「'+rootDir.name+'」に接続しました。');return true;
+  }
+  async function ensureRoot(expected){
+    if(rootDir)return true;
+    if(await reconnectRoot())return true;
+    const answer=await question('保存フォルダーを選んでください',
+      (rememberedRoot?'前回の保存フォルダー「'+rememberedRoot.name+'」に接続できませんでした。':'HG3ワードでは、原稿をPCのフォルダーに保存しながら編集します。')+
+      (expected?'設定ファイルでは「'+expected+'」です。':'')+'別のPCでも、同じフォルダー（Dropbox などで同期したもの）を選べば続きを書けます。',
+      rememberedRoot?[['again','「'+rememberedRoot.name+'」に再接続'],['pick','フォルダーを選ぶ']]:[['pick','保存フォルダーを選ぶ']]);
+    if(answer==='again')return reconnectRoot();
+    if(answer!=='pick')return false;
+    let dir;
+    try{dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});}
+    catch(e){if(e.name==='AbortError')return false;throw e;}
+    if(expected&&dir.name!==expected&&!confirm('選んだ「'+dir.name+'」は、設定ファイルの「'+expected+'」と名前が違います。このフォルダーを使いますか？'))return false;
+    await useRoot(dir);return true;
   }
   async function startTask(task){
     try{
@@ -622,10 +647,25 @@
     mediaChoice=(await setting(undefined,'writer-media-default'))?.choice||null;
     const extra=await setting(undefined,'edited-folder');if(extra && await extra.queryPermission({mode:'readwrite'})==='granted')editDir=extra;
     const remembered=await setting();if(remembered){
-      if(await remembered.queryPermission({mode:'readwrite'})==='granted')rootDir=remembered;else rootPermissionMissing=true;
+      rememberedRoot=remembered;
+      if(await remembered.queryPermission({mode:'readwrite'})==='granted'){rootDir=remembered;try{await chrome.storage.local.set({saveFolderName:remembered.name});}catch{}}
+      else rootPermissionMissing=true;
     }
 
   }catch(e){msg('下書きを開けません：'+e.message);$('#exit').onclick=dispose;$('#export').disabled=true;return;}
+  ui.addEventListener('writer-reconnect-root',()=>{ensureRoot().catch(e=>msg(e.message));},listener);
+  ui.addEventListener('writer-pick-root',async e=>{
+    try{
+      const expected=e.detail?.expected;
+      if(rootDir&&rootDir.name===expected){msg('保存フォルダーは「'+expected+'」のままです。');return;}
+      if(rememberedRoot?.name===expected&&await reconnectRoot())return;
+      let dir;
+      try{dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});}catch(err){if(err.name==='AbortError')return;throw err;}
+      if(expected&&dir.name!==expected&&!confirm('選んだ「'+dir.name+'」は、設定ファイルの「'+expected+'」と名前が違います。このフォルダーを使いますか？'))return;
+      if(opened)await flush();
+      await useRoot(dir);msg('保存フォルダーを「'+dir.name+'」にしました。');
+    }catch(err){msg(err.message);}
+  },listener);
   blocks.addEventListener('focusin',e=>{const b=e.target.closest('.block');if(b && b!==active){active=b;range=null;}});
   for(const ev of ['keyup','mouseup','input'])blocks.addEventListener(ev,selection);
   ui.querySelector('article').addEventListener('input',changed);
@@ -893,7 +933,7 @@
     catch(error){onIssue('ブラウザー内の下書き',error);}
     if(rootDir){
       for(const row of await writerArchive.list(rootDir,onIssue))merge(row);
-    }else if(rootPermissionMissing)onIssue('以前選択した保存先フォルダー');
+    }else if(rootPermissionMissing)onIssue('前回の保存フォルダー「'+(rememberedRoot?.name||'')+'」（「再接続」を押してください）');
     return [...merged.values()];
   }
   async function flush(){
@@ -942,13 +982,14 @@
       name.placeholder='省略すると文書タイトルまたはファイル名';
     }
     name.value=isNew?'':copy?(title.value||'原稿')+' のコピー':title.value;
-    q('.destination').textContent=rootDir?'PC保存先　'+rootDir.name:'保存先　このブラウザー（PC保存は「保存先設定」から）';
+    q('.destination').textContent=rootDir?'PC保存先　'+rootDir.name:isNew?'保存先　次に保存フォルダーを選びます'+(rememberedRoot?'（前回は「'+rememberedRoot.name+'」）':''):'保存先　このブラウザー（PC保存は「保存先設定」から）';
     if(moving)q('.destination').textContent='現在の連載　'+category+'　／　'+(title.value||'無題の原稿')+'。原稿IDはそのままです。PC上の原稿と画像の場所は変わりません。';
     q('.go').textContent=mode==='記事の設定'?'保存':mode;q('.go').disabled=true;
     try{for(const c of await categories())cat.add(new Option(c,c));}catch(e){q('[role=status]').textContent=e.message;if(!copy)return;cat.add(new Option(category,category));}
     cat.add(new Option('＋ 新しい媒体・連載',''));cat.value=isNew?'未分類':category;
     cat.onchange=()=>q('.newlabel').hidden=!!cat.value;cat.onchange();q('.go').disabled=false;(moving?cat:name).focus();
     action(el,q('.go'),async()=>{
+      if(isNew&&!rootDir&&!await ensureRoot())throw Error('保存フォルダーを選ぶと書き始められます。');
       const group=cat.value||q('.newcat').value.trim();
       if(!group)throw Error('媒体・連載を選ぶか入力してください。');
       if(moving&&group===category&&!dirty){el.close();return;}
@@ -1093,6 +1134,7 @@
       }
       if(answer!=='here')return;
     }else if(!await sameTab({kind:'open',id}))return;
+    if(!rootDir&&!await ensureRoot())return msg('保存フォルダーを選ぶと原稿を開けます。');
     busy=true;
     const main=$('main');main.inert=true;
     try{
@@ -1124,9 +1166,13 @@
     if(busy)return;
     const el=modal('保存先設定','<p class="root"></p><button class="pickRoot">保存フォルダーを選ぶ</button><p>通常は、このフォルダーひとつに原稿と画像を保存できます。</p><details><summary>画像の保存先・加工画像の書き出し先</summary><p class="imagePath"></p><p class="relation"></p><small class="imageLayout"></small><br><button class="pickImages">原稿画像の保存フォルダーを直接選ぶ</button> <button class="sameImages">原稿と同じ親に戻す</button><p class="editPath"></p><button class="pickEdit">加工画像の書き出し先を選ぶ</button><p>加工後のコピーの出力先です。元写真は、本文で「写真を選ぶ」ときに指定します。</p></details>');
     const q=s=>el.querySelector(s);
+    if(!rootDir&&rememberedRoot){
+      const again=document.createElement('button');again.textContent='前回の「'+rememberedRoot.name+'」に再接続';q('.pickRoot').before(again,' ');
+      action(el,again,async()=>{if(!await reconnectRoot())throw Error('接続を許可されませんでした。');again.remove();refresh();});
+    }
     function refresh(){
       const mediaName=mediaChoice?.handle.name||rootDir?.name;
-      q('.root').textContent='原稿の親フォルダー　'+(rootDir?rootDir.name+'　（原稿は「記事」の下）':'ブラウザー内');
+      q('.root').textContent='原稿の親フォルダー　'+(rootDir?rootDir.name+'　（原稿は「記事」の下）':rememberedRoot?'「'+rememberedRoot.name+'」（未接続）':'未設定');
       q('.imagePath').textContent='原稿画像の選択フォルダー　'+(mediaName||'ブラウザー内');
       q('.imageLayout').textContent=!mediaName?'':mediaChoice?.layout==='direct'?'保存時、この下に媒体別・原稿別のフォルダーを作ります。':'保存時、この下の「画像」に媒体別・原稿別のフォルダーを作ります。';
       const root=rootDir,images=mediaChoice?.handle,relation=q('.relation');
@@ -1150,7 +1196,7 @@
       await setting(handle,'media-store:'+choice.id);await setting({choice},'writer-media-default');mediaChoice=choice;refresh();
     });
     action(el,q('.sameImages'),async()=>{await flush();await setting({choice:null},'writer-media-default');mediaChoice=null;refresh();});
-    action(el,q('.pickRoot'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite'});await flush();await setting(dir);rootDir=dir;rootPermissionMissing=false;refresh();if(opened)showIdentity();else refreshDecks();});
+    action(el,q('.pickRoot'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});await flush();await useRoot(dir);refresh();});
     action(el,q('.pickEdit'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite',id:'edited-images'});await setting(dir,'edited-folder');editDir=dir;refresh();if(opened)await writerArchive.saveEdited(dir,snapshot());});refresh();
   };
   async function readTextImport(file,insert){
@@ -1169,6 +1215,24 @@
       const level=markdown&&/^(#{1,3}) (.*)$/.exec(line);
       return {kind:level?(level[1].length<=2?'heading':'subheading'):'text',html:esc(level?level[2]:line)};
     })};
+  }
+  // 「資料と対話」から渡された叩き原稿を、新しい原稿として開く（Markdownの見出しも読み取る）
+  async function openDraftText(task){
+    if(busy)return;
+    try{
+      const draft=await readTextImport(new File([String(task.text||'')],(task.title||'叩き原稿')+'.md'),false);
+      if(!draft)return msg('空の原稿です。');
+      if(!rootDir&&!await ensureRoot())return msg('保存フォルダーを選ぶと原稿を開けます。');
+      busy=true;$('main').inert=true;
+      try{await openArticle(crypto.randomUUID(),()=>({...draft,title:String(task.title||draft.title||'叩き原稿').slice(0,120),category:'未分類'}));}
+      finally{busy=false;$('main').inert=false;}
+      screen(true);showIdentity();editedSinceDisk=true;dirty=true;
+      const first=blocks.firstElementChild?.querySelector('.text');
+      if(first)edit.caret(first);else blocks.focus();
+      $('#scroll').scrollTop=0;
+      try{await save();}catch(e){msg('原稿を開きましたが保存できませんでした。'+e.message);return;}
+      msg('叩き原稿を新しい原稿として開きました。【要確認】の箇所と出典を確かめてください。');
+    }catch(e){msg(e.message);}
   }
   function pickTextFile(insert,confirmed){
     if(busy || (insert && !opened))return;
@@ -1197,6 +1261,7 @@
           active?.scrollIntoView({block:'nearest'});
           msg(file.name+' を本文に挿入しました。');return;
         }
+        if(!rootDir&&!await ensureRoot())return msg('保存フォルダーを選ぶと原稿を開けます。');
         if(!await finishSwitch(confirmed))return;check();
         busy=true;$('main').inert=true;
         try{await openArticle(crypto.randomUUID(),()=>({...draft,category:'未分類'}));}
@@ -1295,6 +1360,10 @@
       if(task){
         await chrome.storage.session.remove(key);
         if(task.kind==='open')await switchDraft(task.id);
+        else if(task.kind==='draft'){
+          const el=modal('叩き原稿を開く','<p>「資料と対話」の回答を、新しい原稿として開きます。</p><button class="pick">新しい原稿として開く</button>');
+          el.querySelector('.pick').onclick=()=>{el.close();openDraftText(task);};
+        }
         else if(task.kind==='text'){
           const el=modal('テキスト・Markdownを開く','<button class="pick">ファイルを選ぶ…</button>');
           el.querySelector('.pick').onclick=()=>{el.close();pickTextFile(false);};

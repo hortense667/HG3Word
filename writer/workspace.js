@@ -27,6 +27,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     :host([data-theme]) .selectionTools{background:var(--hg-ink)}
     :host([data-theme]) .selectionTools button{background:transparent;color:var(--hg-paper)}
     :host([data-theme]) .selectionTools button:hover{background:var(--hg-active);color:var(--hg-ink)}
+    :host([data-theme]) .selectionTools .selectionLines{color:var(--hg-active)}
     :host([data-theme]) :focus-visible{outline-color:var(--hg-accent)}
     :host([data-theme]) ::selection{background:var(--hg-selection,var(--hg-accent));color:var(--hg-selection-ink,var(--hg-paper))}
     :host([data-theme]) ::placeholder{color:var(--hg-muted);opacity:1}
@@ -51,6 +52,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     .clipList [aria-pressed=true]{background:#e2eee7;border-color:#60917a}.clipBody{background:white;padding:10px;overflow-wrap:anywhere}.clipBody img{max-width:100%;max-height:280px}.clipBody p{margin:.45em 0;white-space:pre-wrap}
     .selectionTools{position:fixed;z-index:15;display:flex;flex-wrap:wrap;gap:3px;max-width:calc(100vw - 12px);padding:4px;background:#243a31;border-radius:8px;box-shadow:0 3px 12px #0003}
     .selectionTools button{background:transparent;color:white;border:0;padding:3px 8px}.selectionTools button:hover{background:#456052}
+    .selectionTools .selectionLines{color:#ffd27d;padding:3px 8px;align-self:center;font:13px system-ui;font-variant-numeric:tabular-nums}
     nav{border:0;padding:0}.startOnly{display:none}:host([data-start]) .startOnly{display:inline-block}
     :host([data-start]) .editingOnly{display:none}
     #pocketToggle[aria-expanded=true]{background:#e2eee7;border-color:#60917a}
@@ -231,7 +233,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
   const toggle=button('ポケット',()=>setPanel(panel.hidden));toggle.id='pocketToggle';toggle.className='editingOnly';toggle.setAttribute('aria-expanded','false');
   const help=button('ヘルプ',()=>{
     const dialog=modal('HG3ワードの使い方',`
-      <p><b>書く・保存する</b><br>「ファイル」から新規作成・開く。入力は自動保存されます。PCにも残すには「設定」→「保存先設定」で親フォルダーを選びます。</p>
+      <p><b>書く・保存する</b><br>「ファイル」から新規作成・開く。入力は自動保存されます。原稿はPCの保存フォルダーに保存します（最初に選び、次からは「再接続」だけ。変えるときは「設定」→「保存先設定」）。</p>
       <p><b>文章と写真を動かす</b><br>段落を選ぶか写真をつかみ、緑の線で離します。空行では Alt+F10 または＋で挿入メニューが開きます。上下キーで選び Enter で挿入します。本文の選択後は Alt+F10 → 左右キー → Enter で操作、Esc で本文に戻ります。</p>
       <p><b>写真をあとで入れる</b><br>「挿入」→「写真の位置を指定」で空の枠を置けます。原稿を開き直して、その枠の「写真を選ぶ」から追加できます。</p>
       <p><b>あとで使う・元に戻す</b><br>左端の「原稿」で最近開いた6本や媒体別の一覧を表示します。「控える」または右端へのドラッグで選択内容をコピーできます。直前の操作は Ctrl+Z、以前の原稿との比較は「編集」→「版の履歴」です。</p>
@@ -603,24 +605,28 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     const b=button(label,()=>q('#'+id).click());b.title='選択した段落を'+label+'／本文に切り替える';return b;
   });
   tools.prepend(...headings);
-  async function stash(cut){
+  async function stash(){
     const r=edit.current();if(!r||r.collapsed||!available())return;
-    const rev=revision(),uid=article(),payload=edit.portableSelection(r);
+    const payload=edit.portableSelection(r);
     if(!payload.items.length){msg('囲みは開始と終了を一緒に選んでください。');return;}
-    const boundaryCount=Array.from(blocks.querySelectorAll('[data-kind=boxStart],[data-kind=boxEnd]')).filter(b=>r.intersectsNode(b)).length;
-    if(cut && boundaryCount!==payload.items.filter(p=>p.kind==='boxStart'||p.kind==='boxEnd').length){
-      msg('囲みを切り取るときは開始と終了を一緒に選んでください。');return;
-    }
     tools.inert=true;
     try{
       await store(payload,edit.plain(payload));
-      if(cut && available() && uid===article() && revision()===rev && blocks.contains(r.commonAncestorContainer)){
-        edit.cutSelection(r);msg('ポケットへ切り取りました。');
-      }else msg('選択内容をポケットに控えました。');
+      msg('選択内容をポケットに控えました。');
       if(!panel.hidden)await listClips();
     }catch(e){msg('ポケットへの保存に失敗しました。'+e.message);}finally{tools.inert=false;place();}
   }
-  tools.append(button('控える',()=>stash(false)),button('切り取る',()=>stash(true)));
+  const lineBadge=make('span');lineBadge.className='selectionLines';
+  tools.append(button('控える',stash),lineBadge);
+  function countLines(r){
+    const rects=Array.from(r.getClientRects()).filter(x=>x.width>0.5&&x.height>0.5);
+    let count=0,last=null;
+    for(const rect of rects){
+      if(!last||rect.top>last.top+Math.min(last.height,rect.height)/2)count++;
+      last=rect;
+    }
+    return count;
+  }
   function place(){
     if(tools.contains(ui.activeElement)&&keyboardRange)return;
     const r=edit.current();
@@ -632,6 +638,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     q('#bold').hidden=q('#link').hidden=!one;
     q('#ai').hidden=!r.toString().trim();
     for(const b of headings)b.hidden=!r.toString().trim();
+    lineBadge.textContent=countLines(r)+'行';
     tools.hidden=false;
     tools.style.left=Math.max(5,Math.min(rect.left,window.innerWidth-tools.offsetWidth-6))+'px';
     const top=rect.top-tools.offsetHeight-5;
@@ -817,7 +824,9 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     const keys=await chrome.storage.local.getKeys();
     const values=await chrome.storage.local.get([...allowedPrefs,...keys.filter(k=>k.startsWith(importPrefix))]);
     const local=Object.fromEntries(Object.entries(localPrefs).map(([k,v])=>[k,localStorage.getItem(k)??v]));
-    return {format:'HG3Word.settings',version:1,values:{...prefs,...values},local};
+    // The folder itself cannot be written to a file: keep its name, and choose it again after loading.
+    const {saveFolderName}=await chrome.storage.local.get('saveFolderName');
+    return {format:'HG3Word.settings',version:1,values:{...prefs,...values},local,...(saveFolderName?{folders:{root:saveFolderName}}:{})};
   }
   function validateSettings(data){
     const check=ok=>{if(!ok)throw Error('HG3ワードの設定ファイルを確認してください。');};
@@ -854,17 +863,29 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       }
       local[k]=v;
     }
-    return {values,local};
+    let folders=null;
+    if(data.folders!==undefined){check(typeof data.folders?.root==='string'&&data.folders.root.length>0&&data.folders.root.length<=255);folders={root:data.folders.root};}
+    return {values,local,folders};
   }
   settingsMenu.querySelector('.commands').append(button('設定の保存・復元…',()=>{
-    const dlg=modal('設定の保存・復元','<p>表示、配色、ペインの倍率、キー割り当て、資料検索の設定などをJSONで保存します。原稿、履歴、APIキー、公開先、フォルダーの指定は含みません。</p><button class="backup">設定を保存…</button> <button class="restore">設定を読み込む…</button><input hidden type="file" accept=".json">');
+    const dlg=modal('設定の保存・復元','<p>表示、配色、ペインの倍率、キー割り当て、資料検索の設定などをJSONで保存します。保存フォルダーの名前も入れます（読み込んだあとで、そのフォルダーを選び直します）。原稿、履歴、APIキー、公開先は含みません。PCごとにフォルダーの場所が違うときは、ファイル名や置き場所を分けて保存してください。</p><button class="backup">設定を保存…</button> <button class="restore">設定を読み込む…</button><p class="folderStep" hidden><button class="pickFolder"></button></p><input hidden type="file" accept=".json">');
     const file=dlg.querySelector('input'),status=dlg.querySelector('[role=status]');
     dlg.querySelector('.backup').onclick=async()=>{
       try{
         const data=await portableSettings();validateSettings(data);
-        const a=make('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-        a.download='HG3Word_settings.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
-        status.textContent='設定ファイルのダウンロードを開始しました。';
+        const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+        const suggestedName='HG3Word_settings'+(data.folders?'_'+data.folders.root.replace(/[<>:"/\\|?*]/g,'＿'):'')+'.json';
+        if(window.showSaveFilePicker){
+          let handle;
+          try{handle=await showSaveFilePicker({suggestedName,id:'writer-settings',types:[{description:'HG3ワードの設定',accept:{'application/json':['.json']}}]});}
+          catch(e){if(e.name==='AbortError')return;throw e;}
+          const w=await handle.createWritable();await w.write(blob);await w.close();
+          status.textContent='「'+handle.name+'」に保存しました。';
+        }else{
+          const a=make('a');a.href=URL.createObjectURL(blob);
+          a.download=suggestedName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+          status.textContent='設定ファイルのダウンロードを開始しました。';
+        }
       }catch(e){status.textContent=e.message;}
     };
     dlg.querySelector('.restore').onclick=()=>{file.value='';file.click();};
@@ -872,7 +893,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       if(!file.files.length)return;
       try{
         if(file.files[0].size>4000000)throw Error('設定ファイルが大きすぎます。');
-        const {values,local}=validateSettings(JSON.parse((await file.files[0].text()).replace(/^\uFEFF/,'')));
+        const {values,local,folders}=validateSettings(JSON.parse((await file.files[0].text()).replace(/^\uFEFF/,'')));
         if(!confirm('「'+file.files[0].name+'」の設定を適用しますか？ 現在の設定を上書きします。原稿は変更しません。'))return;
         const old=new Map(Object.keys(local).map(k=>[k,localStorage.getItem(k)]));
         try{
@@ -881,6 +902,15 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
         }catch(e){for(const [k,v] of old)v===null?localStorage.removeItem(k):localStorage.setItem(k,v);throw e;}
         ui.dispatchEvent(new Event('writer-settings-restored'));
         status.textContent='設定を復元しました。他の原稿タブは保存してから開き直してください。';
+        const step=dlg.querySelector('.folderStep'),pick=dlg.querySelector('.pickFolder');
+        if(folders){
+          const {saveFolderName}=await chrome.storage.local.get('saveFolderName');
+          if(saveFolderName!==folders.root){
+            step.hidden=false;pick.textContent='保存フォルダー「'+folders.root+'」を選ぶ…';
+            pick.onclick=()=>ui.dispatchEvent(new CustomEvent('writer-pick-root',{detail:{expected:folders.root}}));
+            status.textContent+=' 続けて、このPCで保存フォルダー「'+folders.root+'」を選んでください。';
+          }
+        }
       }catch(e){status.textContent='読み込めませんでした。'+e.message;}
     };
   }));
