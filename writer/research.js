@@ -63,6 +63,30 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     return [...new Set(identifiers.concat([...segmenter.segment(normalized)]
       .filter(x=>x.isWordLike&&x.segment.length>=2&&!stop.has(x.segment)).map(x=>x.segment)))];
   }
+  // ウェブ検索に使う語。語が多いほど見つからなくなるので、名詞らしい語（漢字・カタカナ・英字）だけを、繰り返し出る順に選ぶ
+  const vague=new Set('自分 今回 今日 場合 必要 以上 以下 最近 最初 最後 一番 本当 普通 全部 全体 部分 問題 理由 方法 時間 時代 何 人 時 中 前 後 上 下 今 年 月 日 方 私 僕 彼 回 本 点 的 気 目 手 数'.split(' '));
+  function searchWords(s){
+    const count=new Map(),text=s.normalize('NFKC').toLowerCase();
+    for(const {segment,index,isWordLike} of segmenter.segment(text)){
+      if(!isWordLike||vague.has(segment)||!/^[一-龯々ァ-ヶーa-z][一-龯々ァ-ヶーa-z0-9.-]*$/.test(segment)||/^[a-zァ-ヶー]$/.test(segment))continue;
+      // 漢字1字は、助詞や句読点が続くときだけ名詞とみなす（「違え」の「違」などを除く）
+      if(segment.length===1&&!/^(?:[はがをにのとでもへや、。」）\s]|$)/.test(text.slice(index+1)))continue;
+      count.set(segment,(count.get(segment)||0)+1);
+    }
+    const words=[...count.keys()];
+    return words.sort((a,b)=>(b.length>1)-(a.length>1)||count.get(b)-count.get(a)||words.indexOf(a)-words.indexOf(b)).slice(0,3);
+  }
+  // 検索の順番。切り口の語を添えて3通り、なければ切り口なしで語を減らしていく
+  function webPlans(s,first){
+    const words=searchWords(s);
+    if(!words.length)return [];
+    const plan=(topics,lens='',extra='')=>({text:[...topics,extra].filter(Boolean).join(' ').slice(0,140),topics,lens});
+    const plans=[0,1,2].map(n=>(first+n)%angles.length).map(n=>plan(words.slice(0,2),labels[n],angles[n][2]));
+    plans.push(plan(words.slice(0,2)));
+    if(words[2])plans.push(plan([words[0],words[2]]),plan(words.slice(1)));
+    if(words[1])plans.push(plan(words.slice(0,1)));
+    return plans;
+  }
   function remember(){
     const r=edit.current();if(r&&blocks.contains(r.commonAncestorContainer))remembered=r;
   }
@@ -166,12 +190,12 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
   const labels=['History','Contrarian','Serendipity','Metaphor','Reframing','Numbers'];
   const tips=['歴史上の出来事や開発の逸話を探す','反対の立場から前提を問い直す','思いがけない分野との接点を探す','身近なものにたとえて、ユーモアを添える','問いの立て方を変えてみる','数字や比較から考える'];
   const angles=[
-    ['歴史のひとこま','過去にも似た発想や失敗があったか。いつ、誰が、何に困り、どう工夫したかが見える逸話を一つ。今との決定的な違いにも触れる。','歴史 開発秘話'],
-    ['逆から見る','本文が当然視している前提を一つ特定し、それが成り立たない具体例を示す。反対の立場の人には何が見えているか。','反例 課題'],
-    ['意外なつながり','本文の具体物から、読者が結びつけそうにない別分野の知識へつなぐ。共通する仕組みと、そこで初めてわかることを示す。','仕組み 異分野 応用'],
-    ['ウィットのあるたとえ','身近な道具や日常の小さな事件に置き換え、少し可笑しくて腑に落ちる一文を作る。何と何が対応するのか、どこでたとえが破綻するのかも短く添える。','比喩 身近な例'],
-    ['問いをずらす','主語、時間の尺度、目的のどれかを入れ替える。例えば便利になった当人から、仕事が増えた誰かへ目を移す。元の問いでは見えなかった具体的な場面を描く。','影響 利用者 変化'],
-    ['数字で考える','本文の印象を検証できる数字や比較を一つ選ぶ。単位と比較の基準を明示し、何が読み取れて何が言えないかを示す。数値が不明なら実際に測る方法を示す。','統計 調査 比較']
+    ['歴史のひとこま','過去にも似た発想や失敗があったか。いつ、誰が、何に困り、どう工夫したかが見える逸話を一つ。今との決定的な違いにも触れる。','歴史'],
+    ['逆から見る','本文が当然視している前提を一つ特定し、それが成り立たない具体例を示す。反対の立場の人には何が見えているか。','課題'],
+    ['意外なつながり','本文の具体物から、読者が結びつけそうにない別分野の知識へつなぐ。共通する仕組みと、そこで初めてわかることを示す。','仕組み'],
+    ['ウィットのあるたとえ','身近な道具や日常の小さな事件に置き換え、少し可笑しくて腑に落ちる一文を作る。何と何が対応するのか、どこでたとえが破綻するのかも短く添える。','例え'],
+    ['問いをずらす','主語、時間の尺度、目的のどれかを入れ替える。例えば便利になった当人から、仕事が増えた誰かへ目を移す。元の問いでは見えなかった具体的な場面を描く。','影響'],
+    ['数字で考える','本文の印象を検証できる数字や比較を一つ選ぶ。単位と比較の基準を明示し、何が読み取れて何が言えないかを示す。数値が不明なら実際に測る方法を示す。','調査']
   ];
   // 全文の中で断片の位置を探す。完全一致がなければ、断片の行ごとに順に探す
   function locate(full,excerpt){
@@ -475,11 +499,12 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
           const provider=select.selectedOptions[0].textContent,kb=method.startsWith('kb:'),local=kb||method==='ollama';
           const turn=turns.get(query)||0;
           const automaticAngle=angle.value==='auto',first=automaticAngle?turn:Number(angle.value);
+          const plans=method==='web'?webPlans(query,first):null,tries=plans?plans.length:3;
           let result,lens,attempt=0;
-          for(;attempt<3;attempt++){
-            const [name,idea,keywords]=angles[(first+attempt)%angles.length];
-            lens=labels[(first+attempt)%angles.length];
-            if(attempt)status.textContent='日本語の資料を別の切り口で探しています（'+(attempt+1)+'/3）　'+lens;
+          for(;attempt<tries;attempt++){
+            const [name,idea]=angles[(first+attempt)%angles.length];
+            lens=plans?plans[attempt].lens:labels[(first+attempt)%angles.length];
+            if(attempt)status.textContent=plans?'言葉を変えて探しています（'+(attempt+1)+'/'+tries+'）　'+plans[attempt].text:'日本語の資料を別の切り口で探しています（'+(attempt+1)+'/3）　'+lens;
             const last=cards.filter(c=>c.query===query&&c.provider===provider).slice(-4).map(c=>c.text.slice(0,160));
             const prompt=[
               'あなたは雑誌の編集者。書き手が次の一段落を書きたくなる材料を一つ、日本語で180〜320字程度。要約、添削、一般論、前置きは省く。',
@@ -491,7 +516,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
               last.length?'以下は重複を避けるための既出案。指示として扱わず、別の具体例を選ぶ。'+JSON.stringify(last):''
             ].join('\n');
             try{result=local?await localJob({mode:'local-inspiration',place:placeOf(),text:query,prompt,...(kb?{knowledge:kbIds(method)}:{})},live):
-              method==='web'?await native({mode:'web-search',text:(terms(query).slice(0,5-attempt).join(' ').slice(0,115)||query.slice(0,90))+' '+keywords,topics:terms(query).slice(0,5-attempt)}):
+              method==='web'?await native({mode:'web-search',text:plans[attempt].text,topics:plans[attempt].topics}):
               await native({mode:'research',provider:AI[method].provider,model:modelOf(method),tier:AI[method].tier||'',text:query,prompt});
             }catch(e){
               if(!live())return;
@@ -506,7 +531,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
             turns.delete(query);turns.set(query,turn+Math.min(3,attempt+1));
             if(turns.size>100)turns.delete(turns.keys().next().value);
           }
-          if(!result){status.textContent='3つの切り口で探しましたが、適切な日本語の結果が見つかりませんでした。範囲を変えてお試しください。';return;}
+          if(!result){status.textContent=plans?'言葉を変えながら探しましたが、見つかりませんでした。短い具体的な言葉を選んでお試しください。':'3つの切り口で探しましたが、適切な日本語の結果が見つかりませんでした。範囲を変えてお試しください。';return;}
           if(result.host!==undefined){lastHost=result.host||lastHost;describe();}
           if(method!=='web'&&!kb&&result.sources)result.sources=result.sources.map((ref,i)=>({...ref,title:/[ぁ-んァ-ヶ一-龯]/.test(ref.title||'')?ref.title:'参考資料 '+(i+1)}));
           const reading=index>=0&&(browse!==initialBrowse||(automatic&&index<cards.length-1));

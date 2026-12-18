@@ -78,7 +78,8 @@ def web_search(query, news=False, topics=()):
                 continue
             import unicodedata
             normalized = unicodedata.normalize("NFKC", body).lower()
-            if topics and not any(t in normalized for t in topics):
+            # Bing は検索語と関係のないページを返すことがあるので、2語以上の一致を求める
+            if topics and sum(t in normalized for t in topics) < (1 if news else min(2, len(topics))):
                 continue
             links.append({"title": title, "url": link})
             snippets.append(str(len(links)) + ". " + title + "\n" + desc)
