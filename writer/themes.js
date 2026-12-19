@@ -36,8 +36,14 @@ globalThis.writerThemes=(()=>{
     ['plum','葡萄','#302236','#231a2a','#f5eaf7','#d9c0df','#806385','#f4bdec','#513951'],
     ['amber','琥珀','#231e17','#191610','#ffe5b6','#d6bd97','#816947','#ffc876','#483822'],
     ['mint','薄荷','#f0faf4','#def0e5','#19392d','#466656','#92af9e','#205f42','#c8e6d6'],
-    ['sakura','桜','#fff6f7','#f5e5e9','#422c36','#725864','#be9ca9','#91385f','#f1d7e1']
+    ['sakura','桜','#fff6f7','#f5e5e9','#422c36','#725864','#be9ca9','#91385f','#f1d7e1'],
+    ['shiosai','潮騒','#213f52','#1b3546','#f4f8f5','#a9dcb4','#4f8296','#97ecf4','#35667a'],
+    ['yoisumire','宵菫','#37316f','#2e295f','#f8f6f0','#dcdca0','#6f6ab0','#8be68a','#40627a'],
+    ['natsuzora','夏空','#2f4f7d','#28446d','#f6f8f2','#b4dfae','#6688b8','#8fe693','#3b6b80']
   ].map(([id,name,paper,panel,ink,muted,line,accent,active])=>[id,{name,dark:brightness(paper)<0.4,palette:{paper,panel,ink,muted,line,accent,active,selection:accent,'selection-ink':paper}}]);
+  // doki_ 系は一覧に出さない。選んでいた場合は、似た標準テーマ（なければ標準）で表示する。
+  const hidden=name=>/^doki[_\s-]/i.test(name||'');
+  const similar={doki_miku:'shiosai',doki_cinammon:'yoisumire',doki_konata:'natsuzora'};
   function apply(host,theme){
     for(const key of paletteKeys){
       const prop='--hg-'+key,value=theme?.palette?.[key];
@@ -46,5 +52,5 @@ globalThis.writerThemes=(()=>{
     }
     if(theme)host.style.colorScheme=theme.dark?'dark':'light';else host.style.removeProperty('color-scheme');
   }
-  return {readTheme,apply,presets};
+  return {readTheme,apply,presets,hidden,similar};
 })();

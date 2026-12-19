@@ -1,6 +1,6 @@
 // 文体変更パターン：学習をオンにしてからオフにするまでの原稿の直し方を覚え、「校正・書き換え」で使う。
 globalThis.writerStyle=(()=>{
-  const KEY='writerStylePatterns',LEARN='writerStyleLearning:';
+  const KIND='文体変更パターン',LEARN='writerStyleLearning:';
   const segmenter=new Intl.Segmenter('ja',{granularity:'sentence'});
   function sentences(lines){
     return lines.flatMap(line=>Array.from(segmenter.segment(line),s=>s.segment.trim()).filter(Boolean));
@@ -112,11 +112,9 @@ globalThis.writerStyle=(()=>{
     const bare=s=>s.normalize('NFKC').replace(/[0-9.,%]+/g,'#');
     return bare(p.before)!==bare(p.after);
   }
-  async function load(){
-    const list=(await chrome.storage.local.get(KEY))[KEY];
-    return Array.isArray(list)?list:[];
-  }
-  const save=list=>chrome.storage.local.set({[KEY]:list});
+  // 媒体・連載ごとに記録する（置き場所は ai.js の writerSeriesStore）。
+  const valid=p=>!!p&&typeof p.id==='string'&&typeof p.name==='string'&&Array.isArray(p.pairs);
+  const load=store=>store.load(KIND,valid),update=(store,fn)=>store.update(KIND,valid,fn);
   function sample(list,limit,chars,size){
     const out=[];let used=0;
     for(const v of [...list].reverse()){
@@ -163,7 +161,7 @@ globalThis.writerStyle=(()=>{
   function make(tag,text,css){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(css)el.style.cssText=css;return el;}
   const providers='<label>まとめるAI <select class="provider"><option value="gpt">GPT</option><option value="gemini">Gemini</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label> ';
 
-  function setup({ui,modal,msg,listener,snapshot,available,article}){
+  function setup({ui,modal,msg,listener,snapshot,available,article,series}){
     const q=s=>ui.querySelector(s),toggle=q('#styleLearn'),manage=q('#stylePatterns');
     const badge=make('button','● 文体を学習中','border-color:#c77;color:#a33;font-size:12px');
     badge.type='button';badge.id='styleBadge';badge.hidden=true;badge.className='editingOnly';badge.title='押すと学習を終えて、直し方を確かめます';
@@ -182,13 +180,13 @@ globalThis.writerStyle=(()=>{
       await refresh();msg('文体の学習を始めました。いつもどおり直してください。終わったら「● 文体を学習中」を押します。');
     }
     async function finish(state){
-      const k=key(),{edits,kept}=compare(state.lines,lines(snapshot())),list=await load();
+      const k=key(),{edits,kept}=compare(state.lines,lines(snapshot())),store=await series(),list=await load(store);
       const stop=async()=>{await chrome.storage.local.remove(k);await refresh();};
-      const el=modal('文体の学習を終える','<p class="lead"></p><div class="pairs"></div><fieldset class="keep"><legend>記録先</legend><label><select class="target"></select></label> <label class="naming">名前 <input class="name" maxlength="60"></label><p>'+providers+'<button class="rule">ルールをまとめる</button></p><label>文体のルール（自分で書き直せます）<textarea class="rules" rows="8" style="width:100%;font:inherit;font-size:14px"></textarea></label><p><small>「ルールをまとめる」と、あとで「校正・書き換え」で使うときに、印を付けた前後の文が、選んだAIに送られます（ブラウザー内蔵を除く）。</small></p><button class="save">学習を終えて記録する</button></fieldset><p><button class="drop">記録せずに学習をやめる</button></p>');
+      const el=modal('文体の学習を終える','<p class="lead"></p><div class="pairs"></div><fieldset class="keep"><legend></legend><label><select class="target"></select></label> <label class="naming">名前 <input class="name" maxlength="60"></label><p>'+providers+'<button class="rule">ルールをまとめる</button></p><label>文体のルール（自分で書き直せます）<textarea class="rules" rows="8" style="width:100%;font:inherit;font-size:14px"></textarea></label><p><small>「ルールをまとめる」と、あとで「校正・書き換え」で使うときに、印を付けた前後の文が、選んだAIに送られます（ブラウザー内蔵を除く）。</small></p><button class="save">学習を終えて記録する</button></fieldset><p><button class="drop">記録せずに学習をやめる</button></p>');
       const f=s=>el.querySelector(s),status=t=>f('[role=status]').textContent=t;
       f('.cancel').textContent='学習を続ける';
       f('.lead').textContent=edits.length?'直した文が'+edits.length+'件ありました。文体と関係のない直し（事実の訂正など）は、印を外してください。':'直した文は見つかりませんでした。';
-      f('.keep').hidden=!edits.length;
+      f('.keep').hidden=!edits.length;f('.keep legend').textContent='記録先（媒体・連載「'+store.category+'」）';
       f('.pairs').style.cssText='max-height:38vh;overflow:auto';
       const checks=edits.map(p=>{
         const row=make('label',null,'display:flex;gap:10px;align-items:flex-start;padding:8px 4px;border-bottom:1px solid var(--hg-line,#dde3e0)');
@@ -225,9 +223,9 @@ globalThis.writerStyle=(()=>{
         if(!picked){status('印の付いた直しがありません。');return;}
         if(!name){status('パターンの名前を入れてください。');return;}
         try{
-          const now=await load(),item={...next,id:next.id||crypto.randomUUID(),name,created:next.created||Date.now(),updated:Date.now()};
-          await save(now.some(p=>p.id===item.id)?now.map(p=>p.id===item.id?item:p):[...now,item]);
-          await stop();el.close();msg('「'+name+'」に'+picked+'件の直し方を記録しました。「校正・書き換え」の「文体変更パターンで直す」で使えます。');
+          const item={...next,id:next.id||crypto.randomUUID(),name,created:next.created||Date.now(),updated:Date.now()};
+          await update(store,now=>now.some(p=>p.id===item.id)?now.map(p=>p.id===item.id?item:p):[...now,item]);
+          await stop();el.close();msg('「'+store.category+'」の「'+name+'」に'+picked+'件の直し方を記録しました。「校正・書き換え」の「文体変更パターンで直す」で使えます。');
         }catch(e){status(e.message);}
       };
       f('.drop').onclick=async()=>{if(!edits.length||confirm('直し方を記録せずに、学習をやめますか？（原稿はそのままです）')){await stop();el.close();msg('文体の学習をやめました。');}};
@@ -238,10 +236,12 @@ globalThis.writerStyle=(()=>{
     }
     toggle.onclick=press;badge.onclick=press;
     manage.onclick=async()=>{
-      const el=modal('文体変更パターン','<p>覚えた直し方を、確かめたり書き直したりできます。</p><div class="list"></div>'),box=el.querySelector('.list');
+      if(!available())return;
+      let store;try{store=await series();}catch(e){msg(e.message);return;}
+      const el=modal('文体変更パターン（'+store.category+'）','<p>この媒体・連載で覚えた直し方を、確かめたり書き直したりできます。</p><div class="list"></div>'),box=el.querySelector('.list');
       const status=t=>el.querySelector('[role=status]').textContent=t;
       async function show(){
-        const list=await load();box.replaceChildren();
+        const list=await load(store);box.replaceChildren();
         if(!list.length)box.append(make('p','まだありません。「編集」→「文体の学習を始める」を選び、原稿を直してから学習を終えると、ここに入ります。'));
         for(const p of list){
           const d=make('details',null,'margin:8px 0;padding:8px;border:1px solid var(--hg-line,#d2d9d5);border-radius:8px');
@@ -254,8 +254,8 @@ globalThis.writerStyle=(()=>{
             row.append(make('span',p.pairs.length?pair.before:'','color:var(--hg-muted,#6b7280)'),' → '+(pair.after||'（文を削った）')+' ',cut);pairs.append(row);
           }
           const keep=make('button','変更を保存'),drop=make('button','このパターンを削除');
-          keep.onclick=async()=>{if(!name.value.trim()){status('名前を入れてください。');return;}const now=await load();await save(now.map(x=>x.id===p.id?{...x,name:name.value.trim(),rules:rules.value.trim(),pairs:rest,updated:Date.now()}:x));await show();status('保存しました。');};
-          drop.onclick=async()=>{if(confirm('「'+p.name+'」を削除しますか？')){await save((await load()).filter(x=>x.id!==p.id));await show();}};
+          keep.onclick=async()=>{if(!name.value.trim()){status('名前を入れてください。');return;}try{await update(store,now=>now.map(x=>x.id===p.id?{...x,name:name.value.trim(),rules:rules.value.trim(),pairs:rest,updated:Date.now()}:x));await show();status('保存しました。');}catch(e){status(e.message);}};
+          drop.onclick=async()=>{if(confirm('「'+p.name+'」を削除しますか？'))try{await update(store,now=>now.filter(x=>x.id!==p.id));await show();}catch(e){status(e.message);}};
           d.append(make('summary',p.name+'（'+p.pairs.length+'件）'),make('p','ルール'),rules,make('p','直した例'),pairs,name,keep,drop);box.append(d);
         }
       }

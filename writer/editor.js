@@ -106,6 +106,8 @@
     if(state!=='granted')return false;
     await useRoot(rememberedRoot);msg('保存フォルダー「'+rootDir.name+'」に接続しました。');return true;
   }
+  // 開いている記事の媒体・連載の、文体変更パターンと校正の方針の置き場所。
+  async function series(){await reconnectRoot();return writerSeriesStore(rootDir,category||'未分類');}
   async function ensureRoot(expected){
     if(rootDir)return true;
     if(await reconnectRoot())return true;
@@ -682,7 +684,7 @@
   const edit=writerGestures({ui,listener,blocks,pictures,textBlock,imageBlock,attachmentBlock,marker,inline,changed,msg,selection,
     article:()=>uid, remember:(b,r)=>{active=b;range=r;},
     removed:b=>{const p=pictures.get(b);if(p){history.push({...p,time:Date.now(),action:'原稿から外す'});pictures.delete(b);}}});
-  $('#ai').onclick=()=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind}).catch(e=>msg(e.message));
+  $('#ai').onclick=()=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series}).catch(e=>msg(e.message));
   for(const kind of ['heading','subheading'])$('#'+kind).onclick=()=>{
     const r=edit.current()||range;
     const targets=r&&!r.collapsed?Array.from(blocks.querySelectorAll('.block > .text')).filter(t=>{
@@ -1376,7 +1378,7 @@
       msg(n+' 件移行しました。'+(failed.length?'未移行 '+failed.length+' 件。再実行時は移行済みの記事を除きます。'+failed.join(' ／ '):''));
     }catch(e){msg(e.message);}finally{busy=false;}
   }));
-  writerStyle.setup({ui,modal,msg,listener,snapshot,available:()=>opened&&!busy,article:()=>uid});
+  writerStyle.setup({ui,modal,msg,listener,snapshot,available:()=>opened&&!busy,article:()=>uid,series});
   writerResearch({ui,blocks,edit,desk,setting,article:()=>uid,listener});
   writerNavigation({ui,blocks,edit,desk,changed,modal,msg,listener,available:()=>opened&&!busy,article:()=>uid});
   $('#scroll').addEventListener('scroll',deferPosition,listener);

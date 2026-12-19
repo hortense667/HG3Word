@@ -138,13 +138,46 @@ function writerAIProposals(source,answer){
   }).filter(edit=>edit.before!==edit.after);
 }
 
+// 媒体・連載ごとの記録（文体変更パターン・校正の方針）。保存先の「記事／連載」の直下に置き、
+// 保存先がないときはブラウザーに置く。連載名はファイルに書かないので、ほかの連載へコピーしても使える。
+globalThis.writerSeriesStore=(()=>{
+  let queue=Promise.resolve();
+  return (root,category)=>{
+    const key=kind=>'writerSeries:'+kind+':'+category;
+    async function inBrowser(kind){const v=(await chrome.storage.local.get(key(kind)))[key(kind)];return Array.isArray(v)?v:[];}
+    async function inFolder(kind,valid){
+      const name=kind+'.json',raw=root?await writerArchive.readSeries(root,category,name):null;
+      if(raw===null)return [];
+      let data;try{data=JSON.parse(raw.replace(/^\uFEFF/,''));}catch{}
+      if(data?.hg3!==kind||!Array.isArray(data.items)||!data.items.every(valid))
+        throw Error('「'+category+'」の「'+name+'」を読めません。同期の完了を待つか、ファイルの中身を確認してください。');
+      return data.items;
+    }
+    async function load(kind,valid){
+      const items=await inFolder(kind,valid),ids=new Set(items.map(v=>v.id));
+      return [...items,...(await inBrowser(kind)).filter(v=>!ids.has(v.id))];
+    }
+    // 書く直前に読み直し、ほかのパソコンやタブで増えた分を残す。
+    function update(kind,valid,fn){
+      const job=async()=>{
+        const next=fn(await load(kind,valid));
+        if(!root){await chrome.storage.local.set({[key(kind)]:next});return next;}
+        await writerArchive.writeSeries(root,category,kind+'.json',JSON.stringify({hg3:kind,version:1,items:next},null,2)+'\n');
+        await chrome.storage.local.remove(key(kind));return next;
+      };
+      const run=queue.then(()=>navigator.locks?navigator.locks.request('hg3-'+key(kind),job):job());
+      queue=run.catch(()=>{});return run;
+    }
+    return {category,load,update};
+  };
+})();
+
 // 校正の方針：「修正の意図」から筆者が決めた「こう直す・直さない」。以後の校正の指示に添える。
 globalThis.writerProofPolicies=(()=>{
-  const KEY='writerProofPolicies';let queue=Promise.resolve();
-  const load=async()=>{const v=(await chrome.storage.local.get(KEY))[KEY];return Array.isArray(v)?v:[];};
-  const update=fn=>{const run=queue.then(async()=>{const next=fn(await load());await chrome.storage.local.set({[KEY]:next});return next;});queue=run.catch(()=>{});return run;};
-  const put=item=>update(list=>list.some(p=>p.id===item.id)?list.map(p=>p.id===item.id?{...p,...item}:p):[...list,{created:Date.now(),...item}]);
-  const remove=id=>update(list=>list.filter(p=>p.id!==id));
+  const KIND='校正の方針',valid=p=>!!p&&typeof p.id==='string'&&typeof p.text==='string';
+  const load=store=>store.load(KIND,valid),update=(store,fn)=>store.update(KIND,valid,fn);
+  const put=(store,item)=>update(store,list=>list.some(p=>p.id===item.id)?list.map(p=>p.id===item.id?{...p,...item}:p):[...list,{created:Date.now(),...item}]);
+  const remove=(store,id)=>update(store,list=>list.filter(p=>p.id!==id));
   const cut=s=>s.length>200?s.slice(0,200)+'…':s;
   function instruction(list,local){
     const lines=[];let left=local?1200:12000;
@@ -260,7 +293,7 @@ function writerDialogUndo(el,status){
   return {push,clear(){past=[];future=[];},forget(t){past=past.filter(v=>v.field!==t);future=future.filter(v=>v.field!==t);}};
 }
 
-globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind}){
+globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series}){
   const sel=ui.getSelection?.()||window.getSelection();
   const range=sel.rangeCount && sel.getRangeAt(0).cloneRange();
   if(!range||range.collapsed||!blocks.contains(range.commonAncestorContainer)){msg('本文の文章を選択してから「校正・書き換え」を押してください。');return;}
@@ -274,14 +307,20 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   q('.extid').textContent=chrome.runtime.id;q('.source').style.whiteSpace='pre-wrap';q('.source').textContent=source;
   q('.send').disabled=true;let prefs={};
   try{prefs=await chrome.storage.local.get(['aiProvider','aiMode','aiHistory']);}catch{}
-  const patterns=await writerStyle.load().catch(()=>[]);
-  let policies=await writerProofPolicies.load().catch(()=>[]);
+  const store=await series();let trouble='';
+  const readable=p=>p.catch(e=>{trouble=e.message;return [];});
+  const patterns=await readable(writerStyle.load(store));
+  let policies=await readable(writerProofPolicies.load(store));
   if(!el.isConnected)return;
   const undo=writerDialogUndo(el,status);
   function clearResult(){result.replaceChildren();undo.clear();}
+  // 方針の書き直しは、打つ手が止まってからまとめて保存する。送信・画面を閉じる前には待たずに保存する。
+  const edits=new Map();
+  async function settleEdits(){for(const e of [...edits.values()]){clearTimeout(e.timer);await e.run();}}
+  el.addEventListener('close',settleEdits,{once:true});
   function policySummary(){
     q('.policies').hidden=!policies.length||!['proof','style'].includes(mode.value);
-    q('.policies summary').textContent='校正の方針（'+policies.length+'件）';
+    q('.policies summary').textContent='「'+store.category+'」の校正の方針（'+policies.length+'件）';
   }
   function showPolicies(){
     policySummary();
@@ -289,14 +328,19 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
     for(const p of [...policies].reverse()){
       const box=document.createElement('div');box.style.cssText='margin:0 0 12px';
       const field=area(box,p.text,'校正の方針');
-      field.oninput=async()=>{
-        if(!field.value.trim())return;
-        try{policies=await writerProofPolicies.put({id:p.id,text:field.value.trim()});}catch(e){status(e.message);}
+      field.oninput=()=>{
+        clearTimeout(edits.get(p.id)?.timer);
+        const run=async()=>{
+          edits.delete(p.id);if(!field.value.trim())return;
+          try{policies=await writerProofPolicies.put(store,{id:p.id,text:field.value.trim()});}catch(e){if(el.isConnected)status(e.message);else msg(e.message);}
+        };
+        edits.set(p.id,{run,timer:setTimeout(run,800)});
       };
       if(p.before){const s=document.createElement('small');s.style.cssText='display:block;overflow-wrap:anywhere';s.textContent='きっかけ：'+p.before+' → '+(p.after||'（削除）');box.append(s);}
       button(box,'この方針を削除',async()=>{
         if(!confirm('この方針を削除しますか？\n\n'+p.text))return;
-        try{policies=await writerProofPolicies.remove(p.id);showPolicies();status('方針を削除しました。');}catch(e){status(e.message);}
+        clearTimeout(edits.get(p.id)?.timer);edits.delete(p.id);await settleEdits();
+        try{policies=await writerProofPolicies.remove(store,p.id);showPolicies();status('方針を削除しました。');}catch(e){status(e.message);}
       });
       list.append(box);
     }
@@ -365,7 +409,7 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
       sendButton.disabled=false;
     }catch(e){if(current===revision)status('内蔵モデルを確認できません：'+e.message);}
   }
-  provider.onchange=providerState;providerState();prompt.focus();prompt.select();
+  provider.onchange=providerState;providerState();if(trouble)status(trouble);prompt.focus();prompt.select();
   prompt.onkeydown=e=>{
     if(e.isComposing || e.keyCode===229)return;
     if(e.key==='Enter' && e.isTrusted){e.preventDefault();send();return;}
@@ -509,12 +553,13 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
       }
       const text=field.value.trim();toggle.disabled=true;
       try{
+        await settleEdits();
         if(text===shown||!text&&!id)status('校正の方針は変えていません。');
-        else if(!text){policies=await writerProofPolicies.remove(id);id=null;shown=p.reason||'理由の記載はありません。';showPolicies();status('この方針を取り消しました。');}
+        else if(!text){policies=await writerProofPolicies.remove(store,id);id=null;shown=p.reason||'理由の記載はありません。';showPolicies();status('この方針を取り消しました。');}
         else{
           const next=id||crypto.randomUUID();
-          policies=await writerProofPolicies.put({id:next,text,before:p.before,after:p.after});
-          id=next;shown=text;showPolicies();status('校正の方針に加えました。次の校正から反映します。');
+          policies=await writerProofPolicies.put(store,{id:next,text,before:p.before,after:p.after});
+          id=next;shown=text;showPolicies();status('「'+store.category+'」の校正の方針に加えました。次の校正から反映します。');
         }
         undo.forget(field);field=null;content.textContent=shown;
         if(id){const s=document.createElement('small');s.style.display='block';s.textContent='（今後の校正の方針）';content.append(s);}
@@ -534,10 +579,11 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
     ({locate}=writerAISelection(blocks,range));clearResult();status('回答を待っています…');
     const controls=[provider,mode,pattern,prompt,q('.send')];controls.forEach(c=>c.disabled=true);
     try{
+      await settleEdits();
       history=[instruction,...history.filter(x=>x!==instruction)].slice(0,50);pos=-1;
       const saved=chrome.storage.local.set({aiProvider:provider.value,aiHistory:history}).catch(()=>{});
       if(provider.value==='local')sendButton.textContent='実行中…';
-      const local=provider.value==='local',policy=['proof','style'].includes(operation)?writerProofPolicies.instruction(await writerProofPolicies.load(),local):{count:0,text:''};
+      const local=provider.value==='local',policy=['proof','style'].includes(operation)?writerProofPolicies.instruction(await writerProofPolicies.load(store),local):{count:0,text:''};
       const request=(chosen?writerStyle.instruction(chosen,instruction===hints.style?'':instruction,local):instruction)+policy.text;
       const reply=provider.value==='local' ? await writerLocalReply(operation,request,source,status,controller.signal) : await chrome.runtime.sendMessage({type:'writer-ai',provider:provider.value,mode:chosen?'proof':operation,prompt:request,text:source});
       if(!el.isConnected)return;

@@ -224,18 +224,37 @@ globalThis.writerArchive=(()=>{
      return storeOnce(root,d,check,media,row);
    });
  }
- async function storeOnce(root,d,check,media,row){
-   let group=safe(d.category);
-   const parent=await directory(root,['記事'],true);
-   // Existing user-created category directories may have their literal name.
-   if(d.category && d.category!=='.' && d.category!=='..' && !/[\\/]/.test(d.category)){
+ // Existing user-created category directories may have their literal name.
+ async function groupName(parent,category){
+   const group=safe(category);
+   if(category && category!=='.' && category!=='..' && !/[\\/]/.test(category)){
      let literal=false,prefixed=false;
      for await(const entry of parent.values())if(entry.kind==='directory'){
-       if(entry.name===d.category)literal=true;
+       if(entry.name===category)literal=true;
        if(entry.name===group)prefixed=true;
      }
-     if(literal&&!prefixed)group=d.category;
+     if(literal&&!prefixed)return category;
    }
+   return group;
+ }
+ // 媒体・連載のフォルダー直下に置くファイル。どの連載のものかは、置かれたフォルダーだけで決まる。
+ async function readSeries(root,category,name){
+   return retryFile(async()=>{
+     try{
+       const parent=await directory(root,['記事']);
+       return await readText(await directory(parent,[await groupName(parent,category)]),name);
+     }catch(e){if(e.name==='NotFoundError')return null;throw e;}
+   });
+ }
+ async function writeSeries(root,category,name,text){
+   return retryFile(async()=>{
+     const parent=await directory(root,['記事'],true);
+     await write(await directory(parent,[await groupName(parent,category)],true),name,text);
+   });
+ }
+ async function storeOnce(root,d,check,media,row){
+   const parent=await directory(root,['記事'],true);
+   let group=await groupName(parent,d.category);
    // A series is an index label. Keep the verified on-disk location for this ID.
    if(row?.d?.uid===d.uid && row.group && row.leaf){
      group=row.group;
@@ -381,5 +400,5 @@ globalThis.writerArchive=(()=>{
    if(d.mdHash){await verify(dir,d.mdHash);await dir.removeEntry(mdName);}
    for(const [name] of files.sort((a,b)=>a[1]-b[1]))await dir.removeEntry(name);
  }
- return {cleanInline,migrate,renderMD,parseMD,changeRecord,folderName,imagePath,store,list,load,saveEdited,stableDraft,ownFile};
+ return {readSeries,writeSeries,cleanInline,migrate,renderMD,parseMD,changeRecord,folderName,imagePath,store,list,load,saveEdited,stableDraft,ownFile};
 })();

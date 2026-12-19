@@ -149,7 +149,8 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
     page.classList.toggle('customMeasure',Boolean(prefs.lineColumns));
     page.style.setProperty('--writer-measure',(prefs.lineColumns || 1)+'ic');
     watchNumbers(prefs.lineNumbers);
-    prefs.writerTheme=themes.has(values.writerTheme)?values.writerTheme:'standard';
+    const wanted=String(values.writerTheme||''),old=wanted.startsWith(importPrefix)?writerThemes.similar[wanted.slice(importPrefix.length)]:null;
+    prefs.writerTheme=themes.has(wanted)?wanted:old||'standard';
     writerThemes.apply(ui.host,palettes.get(prefs.writerTheme));
     if(prefs.writerTheme==='standard')ui.host.removeAttribute('data-theme');
     else ui.host.dataset.theme=prefs.writerTheme;
@@ -180,6 +181,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
         const f=file.files[0];if(!f)return;
         if(f.size>8*1024*1024)throw Error('8MB以下のテーマファイルを選んでください。');
         const t=writerThemes.readTheme(await f.text(),f.name);
+        if(writerThemes.hidden(t.name))throw Error('doki_系のテーマは一覧に表示しない設定です。標準テーマの「潮騒」「宵菫」「夏空」をお使いください。');
         const key=importPrefix+t.name;
         await chrome.storage.local.set({[key]:t,writerTheme:key});
         dlg.querySelector('[role=status]').textContent=t.name+' を読み込みました。';
@@ -309,7 +311,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
   async function readDisplay(){
     const keys=await chrome.storage.local.getKeys();
     const data=await chrome.storage.local.get([...Object.keys(prefs),...keys.filter(k=>k.startsWith(importPrefix))]);
-    for(const [key,t] of Object.entries(data))if(key.startsWith(importPrefix)&&t?.palette){palettes.set(key,t);themes.set(key,t.name);}
+    for(const [key,t] of Object.entries(data))if(key.startsWith(importPrefix)&&t?.palette&&!writerThemes.hidden(t.name)){palettes.set(key,t);themes.set(key,t.name);}
     applyPrefs(data);
   }
   readDisplay().catch(e=>msg(e.message));
@@ -318,7 +320,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       let dirty=false;
       for(const [key,change] of Object.entries(changes))if(key.startsWith(importPrefix)){
         const t=change.newValue;
-        if(t?.palette){palettes.set(key,t);themes.set(key,t.name);}else{palettes.delete(key);themes.delete(key);}
+        if(t?.palette&&!writerThemes.hidden(t.name)){palettes.set(key,t);themes.set(key,t.name);}else{palettes.delete(key);themes.delete(key);}
         dirty=true;
       }
       const next={...prefs};
