@@ -34,13 +34,15 @@ function writerAnchoredProposals(units,answer){
 async function writerLocalReply(operation,instruction,source,status,dialogSignal){
   const rules={
     proof:'原稿は文番号idと本文textの配列です。筆者の口調を保ち誤字・脱字を校正してください。変更する文ごとに元のid、修正後のその文の全文after、短い日本語の理由reasonを1件だけ返します。文の一部だけをafterに書かず、文の結合・改行はしません。変更不要な文は省略し、回答は {"edits":[]} 形式のJSONのみにします。',
+    style:'原稿は文番号idと本文textの配列です。指示にある筆者の文体のルールと実例に従い、当てはまる文だけを直してください。変更する文ごとに元のid、直したあとのその文の全文after、短い日本語の理由reasonを1件だけ返します。文の一部だけをafterに書かず、文の結合・改行はしません。変更不要な文は省略し、回答は {"edits":[]} 形式のJSONのみにします。',
     replace:'日本語で、指示に従って原稿を書き直し、置き換える文章だけを出力してください。',
     view:'選択された原稿について指示に日本語で答えてください。'
   };
   const schema={type:'object',required:['edits'],properties:{edits:{type:'array',items:{
     type:'object',required:['id','after','reason'],properties:{id:{type:'integer',minimum:1},after:{type:'string'},reason:{type:'string'}}
   }}}};
-  const units=operation==='proof'?writerProofUnits(source):null;
+  const listed=operation==='proof'||operation==='style';
+  const units=listed?writerProofUnits(source):null;
   const input=units?JSON.stringify(units.map((u,i)=>({id:i+1,text:u.before}))):source;
   const controller=new AbortController();
   const signal=controller.signal;
@@ -79,7 +81,7 @@ async function writerLocalReply(operation,instruction,source,status,dialogSignal
     armTimer(180);
     status('このPCで回答を生成しています。180秒以内に回答がなければ中断します。');
     const options={signal};
-    if(operation==='proof')options.responseConstraint=schema;
+    if(listed)options.responseConstraint=schema;
     const request=(edge?rules[operation]+'\n':'')+'指示：'+instruction+'\n対象の原稿：\n'+input;
     const text=await Promise.race([session.prompt(request,options),stopped]);
     return {text,model:'ブラウザー内蔵',units};
@@ -136,13 +138,135 @@ function writerAIProposals(source,answer){
   }).filter(edit=>edit.before!==edit.after);
 }
 
-globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint}){
+// 校正の方針：「修正の意図」から筆者が決めた「こう直す・直さない」。以後の校正の指示に添える。
+globalThis.writerProofPolicies=(()=>{
+  const KEY='writerProofPolicies';let queue=Promise.resolve();
+  const load=async()=>{const v=(await chrome.storage.local.get(KEY))[KEY];return Array.isArray(v)?v:[];};
+  const update=fn=>{const run=queue.then(async()=>{const next=fn(await load());await chrome.storage.local.set({[KEY]:next});return next;});queue=run.catch(()=>{});return run;};
+  const put=item=>update(list=>list.some(p=>p.id===item.id)?list.map(p=>p.id===item.id?{...p,...item}:p):[...list,{created:Date.now(),...item}]);
+  const remove=id=>update(list=>list.filter(p=>p.id!==id));
+  const cut=s=>s.length>200?s.slice(0,200)+'…':s;
+  function instruction(list,local){
+    const lines=[];let left=local?1200:12000;
+    for(const p of [...list].reverse()){
+      const line='- '+p.text.replace(/\s*\n\s*/g,' ')+(p.before?'\n  （この方針を決めたときの例。原文「'+cut(p.before)+'」に、修正案「'+(cut(p.after||'')||'削除')+'」が出た）':'');
+      if(line.length>left)break;
+      left-=line.length;lines.unshift(line);
+    }
+    return {count:lines.length,text:lines.length?'\n\n【筆者が決めた校正の方針】\n次の方針は、ほかの指示や一般的な校正の慣例より優先する。方針が「このようなケース」などと言うときは、添えた例と同じ種類の箇所すべてを指す。校正の対象としないと決めた種類の箇所は、直さず、修正案にも挙げない。\n'+lines.join('\n'):''};
+  }
+  return {load,put,remove,instruction};
+})();
+
+// 本文の1ブロックの中で、文字の位置と範囲を行き来する（DOMを元に戻したあとも同じ場所を指せるように）。
+function writerTextOffset(body,node,offset){
+  const r=document.createRange();r.selectNodeContents(body);r.setEnd(node,offset);return r.toString().length;
+}
+function writerTextPoint(body,offset,end){
+  const walk=document.createTreeWalker(body,NodeFilter.SHOW_TEXT);let at=0,last=null;
+  for(let n=walk.nextNode();n;n=walk.nextNode()){
+    if(n.length&&(end?offset>at||offset===0:offset>=at)&&(end?offset<=at+n.length:offset<at+n.length))return [n,offset-at];
+    at+=n.length;last=n;
+  }
+  return last?[last,last.length]:[body,0];
+}
+
+// 直す前と後を文字単位で比べ、変わった所だけを [開始, 終了, 新しい文字] で返す。
+function writerTextHunks(before,after){
+  const from=[...before],to=[...after];
+  let left=0,right=0;
+  while(left<from.length && left<to.length && from[left]===to[left])left++;
+  while(right<from.length-left && right<to.length-left && from[from.length-1-right]===to[to.length-1-right])right++;
+  const a=from.slice(left,from.length-right),b=to.slice(left,to.length-right),w=b.length+1,found=[];
+  if(!a.length&&!b.length)return [];
+  if(a.length*b.length>1000000)found.push([0,a.length,0,b.length]);
+  else{
+    const same=new Uint32Array((a.length+1)*w);
+    for(let i=a.length-1;i>=0;i--)for(let j=b.length-1;j>=0;j--)
+      same[i*w+j]=a[i]===b[j]?same[(i+1)*w+j+1]+1:Math.max(same[(i+1)*w+j],same[i*w+j+1]);
+    let i=0,j=0;
+    while(i<a.length||j<b.length){
+      if(i<a.length&&j<b.length&&a[i]===b[j]){i++;j++;continue;}
+      const x=i,y=j;
+      while((i<a.length||j<b.length)&&!(i<a.length&&j<b.length&&a[i]===b[j])){
+        if(j>=b.length||i<a.length&&same[(i+1)*w+j]>=same[i*w+j+1])i++;else j++;
+      }
+      // 1文字だけの偶然の一致は、まとめて1か所の直しとして扱う。
+      const last=found.at(-1);
+      if(last&&x-last[1]<2){last[1]=i;last[3]=j;}else found.push([x,i,y,j]);
+    }
+  }
+  const at=n=>from.slice(0,left+n).join('').length;
+  return found.map(([x,i,y,j])=>[at(x),at(i),b.slice(y,j).join('')]);
+}
+// 1か所を差し替える。新しい文字は、置き換える最初の文字の書式（リンクや太字）を引き継ぐ。
+function writerReplaceText(body,start,end,text,first){
+  let [node,offset]=writerTextPoint(body,start,start===end&&!first);
+  if(start===end){
+    // 書き足しただけの文字は、直前のリンクに含めない。
+    const link=node.parentElement.closest('a');
+    if(link&&!first&&body.contains(link)){
+      const next=writerTextPoint(body,start,false);
+      if(!link.contains(next[0]))[node,offset]=next;
+      else if(writerTextOffset(body,next[0],next[1])===body.textContent.length&&next[1]===next[0].length){link.after(document.createTextNode(text));return;}
+    }
+    node.insertData(offset,text);return;
+  }
+  const cut=document.createRange();
+  node.insertData(offset,text);
+  cut.setStart(node,offset+text.length);cut.setEnd(...writerTextPoint(body,end+text.length,true));
+  const full=[...body.querySelectorAll('*')].filter(n=>n.textContent);
+  cut.deleteContents();
+  for(const n of full)if(!n.textContent&&!n.querySelector('br,img'))n.remove();
+}
+
+// 校正画面の中だけの「元に戻す・やり直す」。文字の編集と、採用・見送りを、した順に戻す。
+function writerDialogUndo(el,status){
+  let past=[],future=[],replaying=false,composing=false,start=null;
+  const tracked=t=>t instanceof HTMLTextAreaElement||t instanceof HTMLInputElement&&t.type==='text';
+  const shot=t=>({value:t.value,from:t.selectionStart,to:t.selectionEnd});
+  function push(entry){past.push(entry);future=[];}
+  function show(t,s){
+    replaying=true;try{t.value=s.value;t.dispatchEvent(new Event('input',{bubbles:true}));}finally{replaying=false;}
+    t.focus();t.setSelectionRange(s.from,s.to);
+  }
+  function typed(t,type){
+    const before=start?.field===t?start:null;start=null;if(!before||before.value===t.value)return;
+    const after=shot(t),top=past.at(-1),now=Date.now();
+    if(!future.length&&top?.field===t&&top.type===type&&/^(insertText|deleteContent(Backward|Forward))$/.test(type)&&now-top.time<800&&top.after.value===before.value){top.after=after;top.time=now;return;}
+    const entry={field:t,type,time:now,after,undo:()=>show(t,before),redo:()=>show(t,entry.after)};push(entry);
+  }
+  function step(back){
+    if(composing)return;
+    const entry=(back?past:future).pop();
+    if(!entry){status(back?'この画面で戻せる操作は、もうありません。':'やり直せる操作は、もうありません。');return;}
+    (back?future:past).push(entry);status('');back?entry.undo():entry.redo();
+  }
+  el.addEventListener('beforeinput',e=>{
+    if(['historyUndo','historyRedo'].includes(e.inputType)){e.preventDefault();step(e.inputType==='historyUndo');return;}
+    if(tracked(e.target)&&!composing)start={field:e.target,...shot(e.target)};
+  },true);
+  el.addEventListener('compositionstart',e=>{if(tracked(e.target)){composing=true;start={field:e.target,...shot(e.target)};}},true);
+  el.addEventListener('compositionend',e=>{if(tracked(e.target)){composing=false;typed(e.target,'composition');}},true);
+  el.addEventListener('input',e=>{if(!replaying&&!composing&&tracked(e.target))typed(e.target,e.inputType);});
+  // 採用するとボタンが無効になり、フォーカスが画面の外に出ることがあるので、windowで受ける。
+  const key=e=>{
+    if(!el.open||e.isComposing||composing||!(e.ctrlKey||e.metaKey)||e.altKey)return;
+    const k=e.key.toLowerCase();if(k!=='z'&&k!=='y')return;
+    e.preventDefault();e.stopPropagation();step(k==='z'&&!e.shiftKey);
+  };
+  window.addEventListener('keydown',key,true);
+  el.addEventListener('close',()=>window.removeEventListener('keydown',key,true),{once:true});
+  return {push,clear(){past=[];future=[];},forget(t){past=past.filter(v=>v.field!==t);future=future.filter(v=>v.field!==t);}};
+}
+
+globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind}){
   const sel=ui.getSelection?.()||window.getSelection();
   const range=sel.rangeCount && sel.getRangeAt(0).cloneRange();
   if(!range||range.collapsed||!blocks.contains(range.commonAncestorContainer)){msg('本文の文章を選択してから「校正・書き換え」を押してください。');return;}
-  const {source,locate,hasBlocks}=writerAISelection(blocks,range);
+  let {source,locate,hasBlocks}=writerAISelection(blocks,range);
   if(!source.trim()){msg('本文または見出しの文章を選択してください。');return;}
-  const el=modal('校正・書き換え','<p>「使い方」を選ぶと指示が入ります。そのまま実行するか、目的に合わせて書き換えてください。</p><label>送信先 <select class="provider"><option value="gpt">GPT</option><option value="gemini">Gemini</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label><label>使い方 <select class="mode"><option value="replace">選択範囲を置き換える</option><option value="view">結果だけ表示</option><option value="proof">校正案を個別に採用</option></select></label><details><summary>送信する文章</summary><pre class="source"></pre></details><label>指示（↑↓で履歴）<input class="prompt" style="width:100%"></label><details class="edgeSetup" hidden><summary>Edgeで初回の準備が進まないとき</summary><p>Edgeの初回ダウンロードには、プロファイルのあるドライブに約20GBの空きが必要です。</p><p>edge://on-device-internals を開き、「Broker State」の「Enough disk space to install」を確認します。false の行にはEdgeが認識した空き容量と必要量が表示されます。</p><p>Windows側に十分な空きがあるのに false のままなら、原稿を保存してWindowsを再起動し、同じ行を確認してください。true に変わったら、選択した短い一文で「このPCで実行」または「モデルをダウンロードして実行」を押します。</p></details><button class="send">送信</button><section class="result"></section><details class="host"><summary>初回の接続設定</summary>ai-host フォルダーの setup.cmd（Macは setup.command）を実行すると、ブラウザーへの登録とAPIキーの入力をまとめて行えます。次の段階（AI対応のPC、AIサーバー）に進むときも、もう一度実行してください。<p class="extid"></p></details>');
+  const el=modal('校正・書き換え','<p>「使い方」を選ぶと指示が入ります。そのまま実行するか、目的に合わせて書き換えてください。</p><label>送信先 <select class="provider"><option value="gpt">GPT</option><option value="gemini">Gemini</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label><label>使い方 <select class="mode"><option value="replace">選択範囲を置き換える</option><option value="view">結果だけ表示</option><option value="proof">校正案を個別に採用</option><option value="style">文体変更パターンで直す</option></select></label><label class="patternRow" hidden>パターン <select class="pattern"></select></label><details><summary>送信する文章</summary><pre class="source"></pre></details><label>指示（↑↓で履歴）<input class="prompt" type="text" style="width:100%"></label><details class="policies" hidden><summary></summary><p>校正のたびに、この方針をAIに伝えます。ここで書き直したり、削除したりできます。</p><div class="policyList"></div></details><details class="edgeSetup" hidden><summary>Edgeで初回の準備が進まないとき</summary><p>Edgeの初回ダウンロードには、プロファイルのあるドライブに約20GBの空きが必要です。</p><p>edge://on-device-internals を開き、「Broker State」の「Enough disk space to install」を確認します。false の行にはEdgeが認識した空き容量と必要量が表示されます。</p><p>Windows側に十分な空きがあるのに false のままなら、原稿を保存してWindowsを再起動し、同じ行を確認してください。true に変わったら、選択した短い一文で「このPCで実行」または「モデルをダウンロードして実行」を押します。</p></details><button class="send">送信</button><section class="result"></section><details class="host"><summary>初回の接続設定</summary>ai-host フォルダーの setup.cmd（Macは setup.command）を実行すると、ブラウザーへの登録とAPIキーの入力をまとめて行えます。次の段階（AI対応のPC、AIサーバー）に進むときも、もう一度実行してください。<p class="extid"></p></details>');
   const q=s=>el.querySelector(s),prompt=q('.prompt'),provider=q('.provider'),mode=q('.mode'),result=q('.result'),status=t=>q('[role=status]').textContent=t;
   el.addEventListener('cancel',()=>{el.addEventListener('close',()=>{
     if(blocks.contains(range.commonAncestorContainer))edit.show(range);
@@ -150,11 +274,39 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   q('.extid').textContent=chrome.runtime.id;q('.source').style.whiteSpace='pre-wrap';q('.source').textContent=source;
   q('.send').disabled=true;let prefs={};
   try{prefs=await chrome.storage.local.get(['aiProvider','aiMode','aiHistory']);}catch{}
+  const patterns=await writerStyle.load().catch(()=>[]);
+  let policies=await writerProofPolicies.load().catch(()=>[]);
   if(!el.isConnected)return;
+  const undo=writerDialogUndo(el,status);
+  function clearResult(){result.replaceChildren();undo.clear();}
+  function policySummary(){
+    q('.policies').hidden=!policies.length||!['proof','style'].includes(mode.value);
+    q('.policies summary').textContent='校正の方針（'+policies.length+'件）';
+  }
+  function showPolicies(){
+    policySummary();
+    const list=q('.policyList');for(const t of list.querySelectorAll('textarea'))undo.forget(t);list.replaceChildren();
+    for(const p of [...policies].reverse()){
+      const box=document.createElement('div');box.style.cssText='margin:0 0 12px';
+      const field=area(box,p.text,'校正の方針');
+      field.oninput=async()=>{
+        if(!field.value.trim())return;
+        try{policies=await writerProofPolicies.put({id:p.id,text:field.value.trim()});}catch(e){status(e.message);}
+      };
+      if(p.before){const s=document.createElement('small');s.style.cssText='display:block;overflow-wrap:anywhere';s.textContent='きっかけ：'+p.before+' → '+(p.after||'（削除）');box.append(s);}
+      button(box,'この方針を削除',async()=>{
+        if(!confirm('この方針を削除しますか？\n\n'+p.text))return;
+        try{policies=await writerProofPolicies.remove(p.id);showPolicies();status('方針を削除しました。');}catch(e){status(e.message);}
+      });
+      list.append(box);
+    }
+  }
+  const pattern=q('.pattern');
+  pattern.append(...[...patterns].sort((a,b)=>b.updated-a.updated).map(p=>new Option(p.name+'（'+p.pairs.length+'件）',p.id)));
   let history=Array.isArray(prefs.aiHistory)?prefs.aiHistory:[],pos=-1,draft='';
   if(['gemini','gpt','local'].includes(prefs.aiProvider))provider.value=prefs.aiProvider;
   mode.value='proof';
-  const hints={proof:'校正してください',replace:'読みやすい表現にしてください',view:'見出しを提案してください'};
+  const hints={proof:'校正してください',replace:'読みやすい表現にしてください',view:'見出しを提案してください',style:'文体変更パターンに従って直してください'};
   const instructions={...hints};
   let activeMode=mode.value;
   prompt.value=instructions[activeMode];
@@ -163,8 +315,11 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
     activeMode=mode.value;
     prompt.value=instructions[activeMode];
     pos=-1;
-    result.replaceChildren();
+    clearResult();policySummary();
+    q('.patternRow').hidden=activeMode!=='style';
+    if(activeMode==='style'&&!patterns.length)status('文体変更パターンがまだありません。「編集」→「文体の学習を始める」で、直し方を覚えさせてください。');
   };
+  showPolicies();
   prompt.oninput=()=>{pos=-1;};const sendButton=q('.send');
   const controller=new AbortController();
   el.addEventListener('close',()=>controller.abort(),{once:true});
@@ -225,10 +380,29 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   function paragraph(parent,value){
     const p=document.createElement('p');p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';p.textContent=value;parent.append(p);
   }
-  function proof(answer,units){
+  function area(parent,value,name){
+    const t=document.createElement('textarea');t.value=value;t.rows=1;t.setAttribute('aria-label',name);
+    t.style.cssText='display:block;box-sizing:border-box;width:100%;min-height:2.6em;margin:4px 0 0;padding:6px 8px;field-sizing:content;resize:vertical;font:inherit;line-height:1.55;overflow-wrap:anywhere';
+    parent.append(t);return t;
+  }
+  function proof(answer,units,style){
     const proposals=units?writerAnchoredProposals(units,answer):writerAIProposals(source,answer);
-    if(!proposals.length){paragraph(result,'修正候補はありません。');return;}
-    paragraph(result,'修正の意図が実際の変更と食い違うことがあります。採用前に「修正前」と「修正後」を読み比べてください。');
+    if(!proposals.length){paragraph(result,style?'パターンに当てはまる文はありませんでした。':'修正候補はありません。');return;}
+    paragraph(result,'修正の意図が実際の変更と食い違うことがあります。採用前に「修正前」と「修正後」を読み比べてください。「修正後」は、その場で書き直してから採用できます（Ctrl+Zで戻せます）。');
+    const waiting=[],places=[range];
+    if(style&&proposals.length>1){
+      const all=button(result,'残りをすべて採用',()=>{
+        const rest=waiting.filter(x=>!x.accept.disabled);if(!rest.length)return;
+        checkpoint('AI校正前');
+        const run=()=>{const steps=rest.map(x=>x.apply()).filter(Boolean);all.disabled=true;return steps;};
+        let steps=run();if(steps.length)changed();
+        status(steps.length+'件を採用しました。Ctrl+Zでまとめて戻せます。');
+        if(steps.length)undo.push({
+          undo(){for(const back of [...steps].reverse())back();all.disabled=false;rewind(-1);status('まとめて採用したのを取り消しました。');},
+          redo(){steps=run();rewind(1);status(steps.length+'件を採用しました。');}
+        });
+      });
+    }
     for(const p of proposals){
       const row=document.createElement('section');
       row.style.cssText='margin:12px 0;padding:12px;border:1px solid #cfd8d5;border-radius:8px;background:var(--hg-paper,white)';
@@ -238,9 +412,10 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
       row.append(fields);
       const entries=[
         ['修正前',p.before,'#4b5563','#f3f4f6'],
-        ['修正後',p.after||'（削除）','#176347','#edf7f1'],
+        ['修正後',p.after,'#176347','#edf7f1'],
         ['修正の意図',p.reason||'理由の記載はありません。','#684e24','#faf6ed']
       ];
+      const oneLine=!/[\r\n]/.test(p.before+p.after);let field;
       for(const [name,value,ink,background] of entries){
         const group=document.createElement('div');
         group.style.cssText='margin:0 0 6px;padding:8px 10px;background:var(--hg-panel,'+background+')';
@@ -249,63 +424,127 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
         label.textContent=name;
         const content=document.createElement('dd');
         content.style.cssText='margin:4px 0 0;color:var(--hg-ink,#202824);line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere';
-        content.textContent=value;
+        if(name==='修正後'){
+          field=area(content,value,'修正後');field.placeholder='（削除）';
+          if(oneLine){
+            field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)e.preventDefault();};
+            field.oninput=()=>{
+              if(!/[\r\n]/.test(field.value))return;
+              const at=field.value.slice(0,field.selectionStart).replace(/[\r\n]+/g,'').length;
+              field.value=field.value.replace(/[\r\n]+/g,'');field.setSelectionRange(at,at);
+            };
+          }
+        }else content.textContent=value;
         group.append(label,content);
         fields.append(group);
+        if(name==='修正の意図')policyEditor(label,content,p);
       }
-      const r=p.index<0||/[\r\n]/.test(p.before+p.after)?null:locate(p.index,p.index+p.before.length);
-      // Leave matching text (and its inline formatting) in place when adopting a sentence.
-      let change=r,replacement=p.after;
-      if(r && units){
-        const from=[...p.before],to=[...p.after];
-        let left=0,right=0;
-        while(left<from.length && left<to.length && from[left]===to[left])left++;
-        while(right<from.length-left && right<to.length-left &&
-              from[from.length-1-right]===to[to.length-1-right])right++;
-        const start=p.index+from.slice(0,left).join('').length;
-        const end=p.index+from.slice(0,from.length-right).join('').length;
-        if(start===end){
-          if(left){
-            change=locate(p.index,start);
-            change?.collapse(false);
-          }else{change=r.cloneRange();change.collapse(true);}
-        }else change=locate(start,end);
-        replacement=to.slice(left,to.length-right).join('');
+      const r=p.index<0||!oneLine?null:locate(p.index,p.index+p.before.length);
+      if(r)places.push(r);
+      const controls=[];let note=null;
+      function done(label){for(const b of controls)b.disabled=true;field.readOnly=true;note=document.createElement('span');note.textContent='　'+label;row.append(note);}
+      function reopen(){for(const b of controls)b.disabled=false;field.readOnly=false;note?.remove();note=null;row.scrollIntoView({block:'nearest'});}
+      function usable(){
+        if(r && blocks.contains(r.commonAncestorContainer)&&r.toString()===p.before)return true;
+        done('原文が変わりました');return false;
       }
-      function done(label){for(const b of row.querySelectorAll('button'))b.disabled=true;row.append('　'+label);}
+      // 採用して、その採用だけを取り消す関数を返す。
+      function apply(){
+        if(!usable())return null;
+        const at=r.startContainer,body=(at.nodeType===1?at:at.parentElement).closest('.text');
+        const saved=[...body.childNodes].map(n=>n.cloneNode(true));
+        const marks=places.map(v=>[v,body.contains(v.startContainer)?writerTextOffset(body,v.startContainer,v.startOffset):null,
+          body.contains(v.endContainer)?writerTextOffset(body,v.endContainer,v.endOffset):null]);
+        const base=writerTextOffset(body,r.startContainer,r.startOffset),tail=base+p.before.length,grown=field.value.length-p.before.length;
+        // 変わった所だけを後ろから差し替え、リンクや太字を残す。
+        for(const [x,y,text] of writerTextHunks(p.before,field.value).reverse())writerReplaceText(body,base+x,base+y,text,!x);
+        // ほかの案が指す場所を、増減した文字数だけずらす。
+        for(const [v,a,z] of marks){
+          if(v===r||a!=null&&a>base&&a<tail||z!=null&&z>base&&z<tail)continue;
+          if(a!=null)v.setStart(...writerTextPoint(body,a>=tail?a+grown:a,false));
+          if(z!=null)v.setEnd(...writerTextPoint(body,z>=tail?z+grown:z,true));
+        }
+        done('採用済み');
+        return ()=>{
+          body.replaceChildren(...saved);
+          for(const [v,a,z] of marks){
+            if(a!=null)v.setStart(...writerTextPoint(body,a,false));
+            if(z!=null)v.setEnd(...writerTextPoint(body,z,true));
+          }
+          reopen();
+        };
+      }
       const accept=button(row,'採用',()=>{
-        if(!change || !r || !blocks.contains(r.commonAncestorContainer)||r.toString()!==p.before){done('原文が変わりました');return;}
-        checkpoint('AI校正前');change.deleteContents();if(replacement)change.insertNode(document.createTextNode(replacement));changed();done('採用済み');
+        if(!usable())return;
+        checkpoint('AI校正前');let back=apply();changed();status('採用しました。Ctrl+Zで戻せます。');
+        undo.push({
+          undo(){back();rewind(-1);status('採用を取り消しました。');},
+          redo(){back=apply();rewind(1);status('採用しました。');}
+        });
       });
+      controls.push(accept);
+      waiting.push({accept,apply});
       if(!r||r.toString()!==p.before){
-        accept.disabled=true;
+        accept.disabled=true;controls.length=0;
         paragraph(row,'この案は原文の一か所に対応付けられません。必要に応じて修正後の文をコピーできます。');
         if(p.after)button(row,'修正後をコピー',async()=>{
-          try{await navigator.clipboard.writeText(p.after);status('修正後の文をコピーしました。');}
+          try{await navigator.clipboard.writeText(field.value);status('修正後の文をコピーしました。');}
           catch{status('修正後の文を選択してコピーしてください。');}
         });
       }
-      button(row,'見送り',()=>done('見送り'));
+      controls.push(button(row,'見送り',()=>{
+        done('見送り');undo.push({undo(){reopen();status('見送りを取り消しました。');},redo:()=>done('見送り')});
+      }));
     }
+  }
+  // 「修正の意図」の右のボタン。意図を書き直すと、今後の校正の方針として残る。
+  function policyEditor(label,content,p){
+    label.style.cssText+=';display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap';
+    let id=null,shown=content.textContent,field=null;
+    const toggle=button(label,'修正方針の変更',async()=>{
+      if(!field){
+        content.replaceChildren();field=area(content,shown,'修正方針');
+        const tip=document.createElement('small');tip.textContent='これからの校正でどうしてほしいかを書き、「変更終了」を押してください。例：「１つ」のような算用数字は、このようなケースでは校正の対象としない';
+        content.append(tip);toggle.textContent='変更終了';field.focus();field.setSelectionRange(shown.length,shown.length);return;
+      }
+      const text=field.value.trim();toggle.disabled=true;
+      try{
+        if(text===shown||!text&&!id)status('校正の方針は変えていません。');
+        else if(!text){policies=await writerProofPolicies.remove(id);id=null;shown=p.reason||'理由の記載はありません。';showPolicies();status('この方針を取り消しました。');}
+        else{
+          const next=id||crypto.randomUUID();
+          policies=await writerProofPolicies.put({id:next,text,before:p.before,after:p.after});
+          id=next;shown=text;showPolicies();status('校正の方針に加えました。次の校正から反映します。');
+        }
+        undo.forget(field);field=null;content.textContent=shown;
+        if(id){const s=document.createElement('small');s.style.display='block';s.textContent='（今後の校正の方針）';content.append(s);}
+        toggle.textContent='修正方針の変更';
+      }catch(e){status(e.message);}finally{toggle.disabled=false;}
+    });
+    toggle.style.flex='none';
   }
   q('.send').onclick=e=>{if(e.isTrusted)send();};
   async function send(){
     if(q('.send').disabled)return;
     const instruction=prompt.value.trim()||hints[mode.value],operation=mode.value;
+    const chosen=operation==='style'?patterns.find(p=>p.id===pattern.value):null;
+    if(operation==='style'&&!chosen){status('文体変更パターンがまだありません。「編集」→「文体の学習を始める」で、直し方を覚えさせてください。');return;}
     if(operation==='replace' && hasBlocks){status('写真・囲みなどを含む範囲です。置き換える本文だけを選んでください。');return;}
     if(!blocks.contains(range.commonAncestorContainer)||writerAISelection(blocks,range).source!==source){status('原文が変わりました。対象を選択し直してください。');return;}
-    result.replaceChildren();status('回答を待っています…');
-    const controls=[provider,mode,prompt,q('.send')];controls.forEach(c=>c.disabled=true);
+    ({locate}=writerAISelection(blocks,range));clearResult();status('回答を待っています…');
+    const controls=[provider,mode,pattern,prompt,q('.send')];controls.forEach(c=>c.disabled=true);
     try{
       history=[instruction,...history.filter(x=>x!==instruction)].slice(0,50);pos=-1;
       const saved=chrome.storage.local.set({aiProvider:provider.value,aiHistory:history}).catch(()=>{});
       if(provider.value==='local')sendButton.textContent='実行中…';
-      const reply=provider.value==='local' ? await writerLocalReply(operation,instruction,source,status,controller.signal) : await chrome.runtime.sendMessage({type:'writer-ai',provider:provider.value,mode:operation,prompt:instruction,text:source});
+      const local=provider.value==='local',policy=['proof','style'].includes(operation)?writerProofPolicies.instruction(await writerProofPolicies.load(),local):{count:0,text:''};
+      const request=(chosen?writerStyle.instruction(chosen,instruction===hints.style?'':instruction,local):instruction)+policy.text;
+      const reply=provider.value==='local' ? await writerLocalReply(operation,request,source,status,controller.signal) : await chrome.runtime.sendMessage({type:'writer-ai',provider:provider.value,mode:chosen?'proof':operation,prompt:request,text:source});
       if(!el.isConnected)return;
       await saved;
       if(provider.value==='local')sendButton.textContent='このPCで実行';
       if(!reply?.text)throw Error(reply?.error||'回答がありません。');
-      status(reply.model||'');if(operation==='proof'){proof(reply.text,reply.units);return;}
+      status([reply.model,policy.count?'校正の方針'+policy.count+'件を反映':''].filter(Boolean).join('　'));if(operation==='proof'||chosen){proof(reply.text,reply.units,!!chosen);return;}
       paragraph(result,reply.text);
       if(operation==='view'){
         button(result,'結果をコピー',async()=>{try{await navigator.clipboard.writeText(reply.text);status('コピーしました。');}catch{status('結果を選択してコピーしてください。');}});

@@ -220,7 +220,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       finally{item.disabled=false;}
     });outputs.querySelector('.commands').append(item);
   }
-  const editMenu=group('編集',['undo','redo','heading','subheading','versions','cursor']);
+  const editMenu=group('編集',['undo','redo','heading','subheading','versions','styleLearn','stylePatterns','cursor']);
   const insert=group('挿入',['insertTextFile','photo','photoSlot','noteLayout','listUL','listOL','codeBlock','mediaEmbed','video','quotation','attach','pdfRef','box','rule','page','legacy']);
   const other=group('その他',['export','cmsSettings']);
   for(const el of [editMenu,insert,other])el.classList.add('editingOnly');

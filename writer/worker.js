@@ -11,7 +11,7 @@ chrome.action.onClicked.addListener(async tab => {
     return;
   }
   await chrome.action.setBadgeText({tabId:tab.id,text:''});
-  await chrome.scripting.executeScript({target:{tabId:tab.id},files:['convert.js','template.js','cms.js','publish.js','archive.js','photo.js','gestures.js','cursor.js','sikuli.js','versions.js','ai.js','vendor/docx.js','vendor/jszip.min.js','word-import.js','word.js','voice.js','themes.js','workspace.js','decks.js','research.js','navigation.js','editor.js']});
+  await chrome.scripting.executeScript({target:{tabId:tab.id},files:['convert.js','template.js','cms.js','publish.js','archive.js','photo.js','gestures.js','cursor.js','sikuli.js','versions.js','ai.js','style.js','vendor/docx.js','vendor/jszip.min.js','word-import.js','word.js','voice.js','themes.js','workspace.js','decks.js','research.js','navigation.js','editor.js']});
 });
 
 chrome.runtime.onMessage.addListener((req,sender,reply)=>{

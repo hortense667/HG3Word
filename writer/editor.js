@@ -14,7 +14,7 @@
 .richFields{padding:10px;background:#f7f9f7}.richFields textarea{field-sizing:content;min-height:3em;font:inherit}
 .richMarker>button{font-size:12px;opacity:0}.richMarker:hover>button,.richMarker:focus-within>button{opacity:1}main{font:16px/1.8 system-ui,sans-serif;color:#242927;background:white;height:100vh;display:flex;flex-direction:column}header,nav{display:flex;align-items:center;gap:8px;padding:10px clamp(12px,4vw,60px);flex-wrap:wrap;border-bottom:1px solid #e4e8e6}header .identity{flex:1 1 230px;min-width:0}#title[hidden]{display:none}#currentTitle{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}#currentIds{font:12px/1.4 system-ui;color:#50645b;user-select:all}button{font:inherit;font-size:14px;border:1px solid #d2d9d5;border-radius:6px;background:white;color:#263630;padding:5px 11px;cursor:pointer}button:hover{background:#eff6f2}#status{font-size:13px;color:#375647;padding:4px clamp(12px,4vw,60px);white-space:pre-wrap}#scroll{overflow:auto;flex:1}article{width:min(710px,91%);margin:40px auto 24vh}#title{display:block;box-sizing:border-box;width:100%;field-sizing:content;min-height:1.5em;resize:none;overflow-wrap:anywhere;font:bold 32px/1.5 system-ui;border:0;outline:0;margin-bottom:18px}.block{position:relative;margin:12px 0}.text{min-height:1.8em;white-space:pre-wrap;overflow-wrap:anywhere;outline:0}.heading{font-size:25px;font-weight:bold}figure{margin:0;background:#f5f7f5;padding:12px}figure img{display:block;max-width:100%;max-height:420px;margin:auto}figure input:not([type=checkbox]){width:100%;font:inherit;border:0;border-bottom:1px solid #d7dfda;background:transparent}details,label{font-size:13px}summary{cursor:pointer}aside{margin:8px 0;color:#577065;border-top:1px dashed #a4b2a9;padding:4px}#fallback{width:100%;height:90px}a{color:#087859}button:disabled{opacity:.5}#blocks{outline:0}figure img{cursor:grab;-webkit-user-drag:element}.block.drop-before{box-shadow:0 -3px #11684f}.block.drop-after{box-shadow:0 3px #11684f}.caption{display:block;width:100%;field-sizing:content;min-height:1.8em;resize:none;overflow:hidden;overflow-wrap:anywhere;font:inherit;background:transparent;border:0;border-bottom:1px solid #d7dfda}.compactNext{margin-bottom:0}.compactNext+.block{margin-top:0}[hidden]{display:none!important}:host([data-start]) nav,:host([data-start]) #scroll,:host([data-start]) .doc,:host([data-start]) #export,:host([data-start]) #versions,:host([data-start]) #cursor{display:none}dialog{font:15px/1.55 system-ui;color:#24352e;border:1px solid #bdcdc4;border-radius:10px;padding:24px;width:min(700px,94vw);max-height:85vh;overflow:auto}dialog h2{margin:0 0 16px}dialog label{display:block;margin:10px 0}dialog input:not([type=checkbox]),dialog select{padding:6px;font:inherit;max-width:100%}.entry{display:block;text-align:left;width:100%;margin:6px 0}.filters{display:flex;gap:6px;flex-wrap:wrap}.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px;margin:6px 0}.comparison div{padding:8px;background:#f6f6f6}.comparison b{display:block}.comparison img{max-width:100%;max-height:150px;display:block}.comparison mark{background:#ffe39b}:host([data-start]) header{max-width:650px;margin:12vh auto;padding:32px;border:1px solid #d2d9d5;border-radius:10px}:host([data-start]) .identity{flex-basis:100%;font-size:24px;margin-bottom:12px}:host([data-start]) #fresh{background:#11684f;color:white}.text.subheading{font-size:1.12em;font-weight:bold}.text.heading{font-size:1.4em;font-weight:bold}</style>
     <main><header><div class="identity"><b id="currentTitle"></b><div id="currentIds"></div><small id="folderHint" class="editingOnly" style="display:block;color:var(--hg-muted,#62736b);font-size:11px"></small></div><button id="resume" hidden>編集を再開</button><button id="newTab">別タブを開く</button><button id="fresh">新規作成</button><button id="importText">テキスト・Markdownを新規原稿として開く…</button><button id="insertTextFile">テキスト・Markdownを本文に挿入…</button><button id="importWord">Wordから取り込む…</button><button id="library">開く</button><button id="write" class="doc">保存</button><button id="moveSeries" class="doc editingOnly">連載を変更…</button><button id="emptyTrash">くずかごを空にする…</button><button id="saveAs" class="doc">別名で保存</button><button id="settings">保存先設定</button><button id="versions">版の履歴</button><button id="cursor">外部エディター連携</button><button id="cmsSettings">CMS画像サイズ…</button><button id="export">画像を登録して本文をコピー</button><button id="exit">閉じる</button></header>
-    <nav><button id="undo" title="Ctrl+Z">元に戻す</button><button id="redo" title="Ctrl+Y / Ctrl+Shift+Z">やり直す</button><button id="ai">校正・書き換え</button><button id="heading">大見出し／本文</button><button id="subheading">小見出し／本文</button><button id="listUL">箇条書き</button><button id="listOL">番号付きリスト</button><button id="codeBlock">コード枠</button><button id="mediaEmbed">URL埋め込み</button><button id="noteLayout">noteの見出し画像・目次</button><button id="video">動画</button><button id="quotation">引用と出典</button><button id="attach">PDF・音声ファイル</button><button id="pdfRef">PDF添付メモ</button><button id="bold">太字</button><button id="link">リンク</button><button id="photo">＋ 写真</button><button id="box">＋ 囲み</button><button id="rule">＋ 区切り線</button><button id="photoSlot">写真の位置を指定</button><button id="legacy">原稿の記号を入力</button><button id="page">＋ 改ページ</button><input type="file" id="files" accept="image/*" multiple hidden></nav>
+    <nav><button id="undo" title="Ctrl+Z">元に戻す</button><button id="redo" title="Ctrl+Y / Ctrl+Shift+Z">やり直す</button><button id="ai">校正・書き換え</button><button id="styleLearn">文体の学習を始める</button><button id="stylePatterns">文体変更パターン…</button><button id="heading">大見出し／本文</button><button id="subheading">小見出し／本文</button><button id="listUL">箇条書き</button><button id="listOL">番号付きリスト</button><button id="codeBlock">コード枠</button><button id="mediaEmbed">URL埋め込み</button><button id="noteLayout">noteの見出し画像・目次</button><button id="video">動画</button><button id="quotation">引用と出典</button><button id="attach">PDF・音声ファイル</button><button id="pdfRef">PDF添付メモ</button><button id="bold">太字</button><button id="link">リンク</button><button id="photo">＋ 写真</button><button id="box">＋ 囲み</button><button id="rule">＋ 区切り線</button><button id="photoSlot">写真の位置を指定</button><button id="legacy">原稿の記号を入力</button><button id="page">＋ 改ページ</button><input type="file" id="files" accept="image/*" multiple hidden></nav>
     <div id="status" role="status"></div><textarea id="fallback" readonly hidden></textarea><div id="scroll"><article><textarea id="title" rows="1" wrap="soft" placeholder="下書きのタイトル" aria-label="下書きのタイトル"></textarea><div id="blocks" contenteditable="true" role="textbox" aria-multiline="true" aria-label="本文"></div></article></div></main>`;
   const $=s=>ui.querySelector(s),blocks=$('#blocks');
   let statusTimer;
@@ -327,9 +327,10 @@
     });
     asciiWriterFormat.groupBullets(rows,i=>nodes[i].classList.add('compactNext'));
   }
+  const signatureOf=({title,parts,cover,noteToc})=>JSON.stringify([title,parts,cover?.key,noteToc],(k,v)=>['file','before','sent','cmsID','asset','uploadName'].includes(k)?undefined:v);
   function record(){
     const {title,parts,history,cover,noteToc}=snapshot();
-    const signature=JSON.stringify([title,parts,cover?.key,noteToc],(k,v)=>['file','before','sent','cmsID','asset','uploadName'].includes(k)?undefined:v);
+    const signature=signatureOf({title,parts,cover,noteToc});
     if(states[position]?.signature!==signature){
       states.splice(position+1);states.push({title,parts,history,cover,noteToc,signature,mark:bookmark()});
       if(states.length>100)states.shift();
@@ -368,6 +369,12 @@
     position+=delta;
     display({...snapshot(),...target,history:[...target.history],parts:target.parts.map(p=>({...p})),output:null},false);
     place(target.mark);changed();
+  }
+  // 校正画面が自分で本文を戻したとき、新しい変更にせず履歴の位置だけを合わせる。
+  function rewind(delta){
+    const now=signatureOf(snapshot());
+    if(states[position]?.signature!==now&&states[position+delta]?.signature===now)position+=delta;
+    changed();
   }
   ui.addEventListener('beforeinput',e=>{
     if(e.target.closest?.('#pocketPanel')||ui.querySelector('dialog[open]'))return;
@@ -675,7 +682,7 @@
   const edit=writerGestures({ui,listener,blocks,pictures,textBlock,imageBlock,attachmentBlock,marker,inline,changed,msg,selection,
     article:()=>uid, remember:(b,r)=>{active=b;range=r;},
     removed:b=>{const p=pictures.get(b);if(p){history.push({...p,time:Date.now(),action:'原稿から外す'});pictures.delete(b);}}});
-  $('#ai').onclick=()=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint}).catch(e=>msg(e.message));
+  $('#ai').onclick=()=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind}).catch(e=>msg(e.message));
   for(const kind of ['heading','subheading'])$('#'+kind).onclick=()=>{
     const r=edit.current()||range;
     const targets=r&&!r.collapsed?Array.from(blocks.querySelectorAll('.block > .text')).filter(t=>{
@@ -1205,7 +1212,30 @@
     const lines=raw.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').split('\n');
     const markdown=/\.m(?:d|arkdown)$/i.test(file.name);
     const title=!insert && markdown&&/^# /.test(lines[0])?lines.shift().slice(2):file.name.replace(/\.[^.]+$/,'');
+    // Markdownの箇条書きは「・」の行に、**太字** は太字にする。「・」の行は行間を詰めて表示される。
+    const listItem=/^([ \t]*)[-*+][ \t]+(?=\S)/,divider=/^[ \t]*([-*])(?:[ \t]*\1){2,}[ \t]*$/;
+    const bold=s=>s.split(/(`[^`]*`)/).map((v,i)=>i%2?v:v.replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g,'<strong>$1</strong>')).join('');
+    if(markdown){
+      let fence=false,previous=false;
+      const item=line=>listItem.test(line)&&!divider.test(line);
+      for(let i=0;i<lines.length;i++){
+        const line=lines[i];
+        if(/^[ \t]*(?:```|~~~)/.test(line)){fence=!fence;previous=false;continue;}
+        if(fence)continue;
+        if(!line.trim()){
+          // 項目のあいだの空行は、行間が広がるので取り除く。
+          let next=i;while(next<lines.length&&!lines[next].trim())next++;
+          if(previous&&next<lines.length&&item(lines[next])){lines.splice(i,next-i);i--;}
+          continue;
+        }
+        previous=item(line);
+        const text=previous?line.replace(listItem,(_,indent)=>'　'.repeat(Math.floor(indent.replaceAll('\t','  ').length/2))+'・'):line;
+        if(/^#{1,3} |^!\[/.test(line)||asciiWriterFormat.pendingPhotos(line).length)continue;
+        lines[i]={html:bold(esc(text))};
+      }
+    }
     return {title,parts:lines.map(line=>{
+      if(line.html!==undefined)return {kind:'text',html:line.html};
       if(asciiWriterFormat.pendingPhotos(line).length)return {kind:'legacy',source:line};
       const image=markdown && /^!\[([^\]]*)\]\((.+)\)\s*$/.exec(line);
       if(image){
@@ -1346,6 +1376,7 @@
       msg(n+' 件移行しました。'+(failed.length?'未移行 '+failed.length+' 件。再実行時は移行済みの記事を除きます。'+failed.join(' ／ '):''));
     }catch(e){msg(e.message);}finally{busy=false;}
   }));
+  writerStyle.setup({ui,modal,msg,listener,snapshot,available:()=>opened&&!busy,article:()=>uid});
   writerResearch({ui,blocks,edit,desk,setting,article:()=>uid,listener});
   writerNavigation({ui,blocks,edit,desk,changed,modal,msg,listener,available:()=>opened&&!busy,article:()=>uid});
   $('#scroll').addEventListener('scroll',deferPosition,listener);

@@ -178,7 +178,7 @@ def generate(req):
     if not key:
         raise ValueError(env + " が見つかりません。「初回の接続設定」を確認してください。")
     if gpt:
-        model = chosen or os.getenv("ASCII_WRITER_OPENAI_MODEL") or "gpt-5-mini"
+        model = chosen or os.getenv("ASCII_WRITER_OPENAI_MODEL") or "gpt-5.4-mini"
         url = "https://api.openai.com/v1/responses"
         headers = {"Authorization": "Bearer " + key}
         body = {"model": model, "instructions": instruction, "input": user, "store": False}
