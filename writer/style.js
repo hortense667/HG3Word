@@ -159,7 +159,7 @@ globalThis.writerStyle=(()=>{
     return ask(provider,'view',prompt,examples(pattern,provider==='local').trim(),status,signal).then(r=>r.text.trim());
   }
   function make(tag,text,css){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(css)el.style.cssText=css;return el;}
-  const providers='<label>まとめるAI <select class="provider"><option value="gpt">GPT</option><option value="gemini">Gemini</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label> ';
+  const providers='<label>まとめるAI <select class="provider"><option value="gemini">Gemini</option><option value="gpt">GPT</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label> ';
 
   function setup({ui,modal,msg,listener,snapshot,available,article,series}){
     const q=s=>ui.querySelector(s),toggle=q('#styleLearn'),manage=q('#stylePatterns');
