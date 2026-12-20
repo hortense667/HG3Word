@@ -138,6 +138,12 @@ function writerAIProposals(source,answer){
   }).filter(edit=>edit.before!==edit.after);
 }
 
+// 「だ」と「である」の入れ替えや、読点の有無だけの案か（文体変更パターンで直すときに除く）。
+function writerMinorEdit({before,after}){
+  const plain=s=>s.replace(/[、，]/g,'').replace(/であ(?:る|(?=った|ろう))/g,'だ');
+  return !!after&&plain(before)===plain(after);
+}
+
 // 媒体・連載ごとの記録（文体変更パターン・校正の方針）。保存先の「記事／連載」の直下に置き、
 // 保存先がないときはブラウザーに置く。連載名はファイルに書かないので、ほかの連載へコピーしても使える。
 globalThis.writerSeriesStore=(()=>{
@@ -434,7 +440,9 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
     if(!proposals.length){paragraph(result,style?'パターンに当てはまる文はありませんでした。':'修正候補はありません。');return;}
     paragraph(result,'修正の意図が実際の変更と食い違うことがあります。採用前に「修正前」と「修正後」を読み比べてください。「修正後」は、その場で書き直してから採用できます（Ctrl+Zで戻せます）。');
     const waiting=[],places=[range];
-    if(style&&proposals.length>1){
+    const minor=style?proposals.filter(writerMinorEdit):[],main=proposals.filter(p=>!minor.includes(p));
+    if(!main.length)paragraph(result,'「だ／である」の入れ替えや読点だけの案のほかに、直す案はありませんでした。');
+    if(main.length>1&&style){
       const all=button(result,'残りをすべて採用',()=>{
         const rest=waiting.filter(x=>!x.accept.disabled);if(!rest.length)return;
         checkpoint('AI校正前');
@@ -447,10 +455,15 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
         });
       });
     }
-    for(const p of proposals){
+    let folded=null;
+    if(minor.length){
+      folded=document.createElement('details');const label=document.createElement('summary');
+      label.textContent='「だ／である」の入れ替えや読点だけの案を除きました（'+minor.length+'件）';folded.append(label);
+    }
+    for(const p of [...main,...minor]){
       const row=document.createElement('section');
       row.style.cssText='margin:12px 0;padding:12px;border:1px solid #cfd8d5;border-radius:8px;background:var(--hg-paper,white)';
-      result.append(row);
+      (minor.includes(p)?folded:result).append(row);
       const fields=document.createElement('dl');
       fields.style.cssText='margin:0 0 10px';
       row.append(fields);
@@ -527,7 +540,7 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
         });
       });
       controls.push(accept);
-      waiting.push({accept,apply});
+      if(!minor.includes(p))waiting.push({accept,apply});
       if(!r||r.toString()!==p.before){
         accept.disabled=true;controls.length=0;
         paragraph(row,'この案は原文の一か所に対応付けられません。必要に応じて修正後の文をコピーできます。');
@@ -540,6 +553,7 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
         done('見送り');undo.push({undo(){reopen();status('見送りを取り消しました。');},redo:()=>done('見送り')});
       }));
     }
+    if(folded)result.append(folded);
   }
   // 「修正の意図」の右のボタン。意図を書き直すと、今後の校正の方針として残る。
   function policyEditor(label,content,p){
