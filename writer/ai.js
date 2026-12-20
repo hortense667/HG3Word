@@ -138,6 +138,33 @@ function writerAIProposals(source,answer){
   }).filter(edit=>edit.before!==edit.after);
 }
 
+// 改行を含む案を、1行ずつの案に分ける。採用は1行の中の差し替えなので、行の対応が取れない案はそのまま返す。
+function writerLineEdits(source,p){
+  if(!/[\r\n]/.test(p.before+p.after))return [p];
+  const lead=p.before.match(/^[\r\n]*/)[0].length,trim=s=>s.replace(/^[\r\n]+|[\r\n]+$/g,'');
+  const before=trim(p.before),after=trim(p.after);
+  if(!before)return [p];
+  let index=p.index<0?-1:p.index+lead;
+  // 選択範囲の最後の行など、前後の改行だけが原文と合わないときは探し直す。
+  if(index<0&&before!==p.before){
+    index=source.indexOf(before);
+    if(index>=0&&source.indexOf(before,index+1)>=0)index=-1;
+  }
+  const from=before.split('\n');let to=after?after.split('\n'):from.map(()=>'');
+  if(from.length===1&&to.length>1){
+    // 1行に書き足した文は、同じ行に続ける。改行を入れるだけの案は分けられない。
+    const joined=to.join('');if(joined===before)return [p];
+    to=[joined];
+  }
+  if(from.length!==to.length||from.some((v,i)=>!v&&to[i]))return [p];
+  let at=index;
+  return from.map((v,i)=>{
+    const edit={...p,before:v,after:to[i],index:at};
+    if(at>=0)at+=v.length+1;
+    return edit;
+  }).filter(e=>e.before!==e.after);
+}
+
 // 「だ」と「である」の入れ替えや、読点の有無だけの案か（文体変更パターンで直すときに除く）。
 function writerMinorEdit({before,after}){
   const plain=s=>s.replace(/[、，]/g,'').replace(/であ(?:る|(?=った|ろう))/g,'だ');
@@ -436,7 +463,7 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
     parent.append(t);return t;
   }
   function proof(answer,units,style){
-    const proposals=units?writerAnchoredProposals(units,answer):writerAIProposals(source,answer);
+    const proposals=(units?writerAnchoredProposals(units,answer):writerAIProposals(source,answer)).flatMap(p=>writerLineEdits(source,p));
     if(!proposals.length){paragraph(result,style?'パターンに当てはまる文はありませんでした。':'修正候補はありません。');return;}
     paragraph(result,'修正の意図が実際の変更と食い違うことがあります。採用前に「修正前」と「修正後」を読み比べてください。「修正後」は、その場で書き直してから採用できます（Ctrl+Zで戻せます）。');
     const waiting=[],places=[range];
