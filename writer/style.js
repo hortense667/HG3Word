@@ -142,6 +142,21 @@ globalThis.writerStyle=(()=>{
       (extra?'\n\n【追加の指示】\n'+extra:'')+
       (pattern.rules?'\n\n【筆者の文体のルール】\n'+pattern.rules:'')+examples(pattern,local);
   }
+  // 記録した直し方と校正の方針を、AIに文章を書かせるときの指示文に組み替える。
+  function brief(patterns,policies){
+    const part=(title,list)=>list.length?'\n\n■ '+title+'\n'+list.join('\n'):'';
+    const rules=patterns.map(p=>(p.rules||'').trim()).filter(Boolean),all=patterns.flatMap(p=>p.pairs);
+    const size=p=>p.before.length+p.after.length;
+    const pairs=sample(all.filter(p=>p.after),20,4000,size),cuts=sample(all.filter(p=>!p.after),8,600,size);
+    const kept=sample(patterns.flatMap(p=>p.kept||[]),8,800,s=>s.length);
+    const policy=p=>'- '+p.text.replace(/\s*\n\s*/g,' ')+(p.before?'\n  （きっかけ：筆者の原文「'+p.before+'」に、AIが「'+(p.after||'削除')+'」という修正案を出した）':'');
+    const body=part('文体のルール',rules)+
+      part('筆者の方針（校正のときに決めたもの。「校正の対象としない」「直さない」とある書き方は、筆者が好む書き方なので、そのまま使う）',policies.map(policy))+
+      part('言い回しの手本（左のようには書かず、右のように書く）',pairs.map(p=>'- ×'+p.before+'\n  ○'+p.after))+
+      part('書かない文（このような決まり文句の文は入れない）',cuts.map(p=>'- '+p.before))+
+      part('筆者らしい文の例',kept.map(s=>'- '+s));
+    return body&&'【文体の指示】\n文章を書くときは、はじめから次の文体で書いてください。書き終えたら全文を見直し、合わない所を直してから、完成した文章だけを出してください。\n例は書き方の手本です。例に出てくる話題・固有名詞・数字は、文章に持ち込まないでください。'+body+'\n';
+  }
   async function ask(provider,operation,prompt,text,status,signal){
     const reply=provider==='local'?await writerLocalReply(operation,prompt,text,status,signal)
       :await chrome.runtime.sendMessage({type:'writer-ai',provider,mode:operation,prompt,text});
@@ -238,10 +253,28 @@ globalThis.writerStyle=(()=>{
     manage.onclick=async()=>{
       if(!available())return;
       let store;try{store=await series();}catch(e){msg(e.message);return;}
-      const el=modal('文体変更パターン（'+store.category+'）','<p>この媒体・連載で覚えた直し方を、確かめたり書き直したりできます。</p><div class="list"></div>'),box=el.querySelector('.list');
+      const el=modal('文体変更パターン（'+store.category+'）','<p>この媒体・連載で覚えた直し方を、確かめたり書き直したりできます。</p><div class="list"></div><fieldset class="brief"><legend>AIに文章を書かせるときの文体指示</legend><p>保存してある文体変更パターンと校正の方針を、1つの指示文にまとめます。ChatGPTなどに原稿を頼むとき、依頼文の後ろに貼り付けてください。直した例の文も入るので、渡す前に中身を確かめてください。</p><label class="which">使うパターン <select></select></label> <button class="make">文体指示を作る</button><div class="made" hidden><textarea rows="12" aria-label="文体指示" style="width:100%;font:inherit;font-size:14px"></textarea><button class="copy">コピー</button></div></fieldset>'),box=el.querySelector('.list');
       const status=t=>el.querySelector('[role=status]').textContent=t;
+      const b=s=>el.querySelector('.brief '+s),which=b('select'),text=b('textarea');
+      function choices(list){
+        const now=which.value;which.replaceChildren(new Option('すべて',''),...list.map(p=>new Option(p.name,p.id)));
+        if(list.some(p=>p.id===now))which.value=now;
+        b('.which').hidden=list.length<2;
+      }
+      which.onchange=()=>{b('.made').hidden=true;};
+      b('.make').onclick=async()=>{
+        try{
+          const list=await load(store),chosen=which.value?list.filter(p=>p.id===which.value):list;
+          text.value=brief(chosen,await writerProofPolicies.load(store));b('.made').hidden=!text.value;
+          status(text.value?'文体指示を作りました（'+[...text.value].length+'字）。ここで書き直してからコピーできます。':'文体変更パターンも校正の方針も、まだありません。');
+        }catch(e){status(e.message);}
+      };
+      b('.copy').onclick=async()=>{
+        try{await navigator.clipboard.writeText(text.value);status('文体指示をコピーしました。');}
+        catch{text.focus();text.select();status('文体指示を選択しました。Ctrl+Cでコピーしてください。');}
+      };
       async function show(){
-        const list=await load(store);box.replaceChildren();
+        const list=await load(store);box.replaceChildren();choices(list);
         if(!list.length)box.append(make('p','まだありません。「編集」→「文体の学習を始める」を選び、原稿を直してから学習を終えると、ここに入ります。'));
         for(const p of list){
           const d=make('details',null,'margin:8px 0;padding:8px;border:1px solid var(--hg-line,#d2d9d5);border-radius:8px');
@@ -264,5 +297,5 @@ globalThis.writerStyle=(()=>{
     ui.addEventListener('writer-pocket-article',()=>setTimeout(refresh),listener);
     refresh().catch(()=>{});
   }
-  return {setup,load,compare,instruction,lines};
+  return {setup,load,compare,instruction,brief,lines};
 })();
