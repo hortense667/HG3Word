@@ -127,13 +127,8 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     if(id==='ai'){
       e.preventDefault();e.stopPropagation();
       // 何も選んでいなければ、カーソルのある段落を選ぶ（「段落の先頭」「段落の末尾」と同じ範囲）。
-      // 空の行なら、何も選ばずに、指示（質問）だけを送る画面で開く。
-      const sel=ui.getSelection(),line=textNode(sel.focusNode)?.closest('.text');let ask=false;
-      if(sel.rangeCount&&sel.isCollapsed&&line&&blocks.contains(line)){
-        const caret=sel.getRangeAt(0).cloneRange();
-        sel.modify('move','backward','paragraphboundary');sel.modify('extend','forward','paragraphboundary');
-        if(!line.contains(textNode(sel.focusNode))||!sel.toString().trim()){sel.removeAllRanges();sel.addRange(caret);ask=true;}
-      }
+      // 何も選んでいなければ、原稿は渡さず、指示（質問）だけを送る画面で開く。答えはカーソルの位置に入れられる。
+      const sel=ui.getSelection(),ask=sel.rangeCount>0&&sel.isCollapsed;
       ui.dispatchEvent(new CustomEvent('writer-inline-ai',{detail:{ask}}));return;
     }
     const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
