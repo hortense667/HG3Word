@@ -686,7 +686,7 @@
     removed:b=>{const p=pictures.get(b);if(p){history.push({...p,time:Date.now(),action:'原稿から外す'});pictures.delete(b);}}});
   const openAI=start=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series,start}).catch(e=>msg(e.message));
   $('#ai').onclick=()=>openAI();
-  ui.addEventListener('writer-inline-ai',()=>{if(!ui.querySelector('dialog[open]'))openAI({mode:'replace'});},listener);
+  ui.addEventListener('writer-inline-ai',e=>{if(!ui.querySelector('dialog[open]'))openAI({mode:'replace',ask:e.detail?.ask===true});},listener);
   for(const kind of ['heading','subheading'])$('#'+kind).onclick=()=>{
     const r=edit.current()||range;
     const targets=r&&!r.collapsed?Array.from(blocks.querySelectorAll('.block > .text')).filter(t=>{

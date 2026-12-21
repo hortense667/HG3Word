@@ -413,9 +413,12 @@ function writerDialogUndo(el,status){
 globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series,start}){
   const sel=ui.getSelection?.()||window.getSelection();
   const range=sel.rangeCount && sel.getRangeAt(0).cloneRange();
-  if(!range||range.collapsed||!blocks.contains(range.commonAncestorContainer)){msg('本文の文章を選択してから「校正・書き換え」を押してください。');return;}
-  let {source,locate,hasBlocks}=writerAISelection(blocks,range);
-  if(!source.trim()){msg('本文または見出しの文章を選択してください。');return;}
+  // 空の行でショートカットを押したときは、原稿を渡さず、指示（質問）だけを送る。答えはカーソルの位置に入れられる。
+  const asking=start?.ask===true&&!!range&&range.collapsed&&blocks.contains(range.commonAncestorContainer);
+  if(!asking&&(!range||range.collapsed||!blocks.contains(range.commonAncestorContainer))){msg('本文の文章を選択してから「校正・書き換え」を押してください。');return;}
+  let {source,locate,hasBlocks}=asking?{source:'',locate:()=>null,hasBlocks:false}:writerAISelection(blocks,range);
+  if(!asking&&!source.trim()){msg('本文または見出しの文章を選択してください。');return;}
+  const unchanged=()=>blocks.contains(range.commonAncestorContainer)&&(asking||writerAISelection(blocks,range).source===source);
   const el=modal('校正・書き換え','<p>「使い方」を選ぶと指示が入ります。そのまま実行するか、目的に合わせて書き換えてください。</p><label>送信先 <select class="provider"><option value="gemini">Gemini</option><option value="gpt">GPT</option><option value="local">ブラウザー内蔵（キー不要）</option></select></label><label>使い方 <select class="mode"><option value="replace">選択範囲を置き換える</option><option value="view">結果だけ表示</option><option value="proof">校正案を個別に採用</option><option value="style">文体変更パターンで直す</option></select></label><label class="patternRow" hidden>パターン <select class="pattern"></select></label><details><summary>送信する文章</summary><pre class="source"></pre></details><label>指示（↑↓で履歴）<input class="prompt" type="text" style="width:100%"></label><details class="policies" hidden><summary></summary><p>校正のたびに、この方針をAIに伝えます。ここで書き直したり、削除したりできます。</p><div class="policyList"></div></details><details class="edgeSetup" hidden><summary>Edgeで初回の準備が進まないとき</summary><p>Edgeの初回ダウンロードには、プロファイルのあるドライブに約20GBの空きが必要です。</p><p>edge://on-device-internals を開き、「Broker State」の「Enough disk space to install」を確認します。false の行にはEdgeが認識した空き容量と必要量が表示されます。</p><p>Windows側に十分な空きがあるのに false のままなら、原稿を保存してWindowsを再起動し、同じ行を確認してください。true に変わったら、選択した短い一文で「このPCで実行」または「モデルをダウンロードして実行」を押します。</p></details><button class="send">送信</button><section class="result"></section><details class="host"><summary>初回の接続設定</summary>ai-host フォルダーの setup.cmd（Macは setup.command）を実行すると、ブラウザーへの登録とAPIキーの入力をまとめて行えます。次の段階（AI対応のPC、AIサーバー）に進むときも、もう一度実行してください。<p class="extid"></p></details>');
   const q=s=>el.querySelector(s),prompt=q('.prompt'),provider=q('.provider'),mode=q('.mode'),result=q('.result'),status=t=>q('[role=status]').textContent=t;
   el.addEventListener('cancel',()=>{el.addEventListener('close',()=>{
@@ -474,6 +477,12 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   const hints={proof:'校正してください',replace:'読みやすい表現にしてください',view:'見出しを提案してください',style:'文体変更パターンに従って直してください'};
   const instructions={...hints};
   let activeMode=mode.value;
+  if(asking){
+    for(const o of mode.options)o.disabled=!['replace','view'].includes(o.value);
+    mode.options[0].textContent='カーソルの位置に入れる';
+    instructions.replace=instructions.view='';prompt.placeholder='AIへの質問や、書いてほしいことを入力してください';
+    q('.source').textContent='（なし。原稿は送らず、指示だけを送ります）';
+  }
   prompt.value=instructions[activeMode];
   mode.onchange=()=>{
     instructions[activeMode]=prompt.value;
@@ -743,12 +752,13 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   q('.send').onclick=e=>{if(e.isTrusted)send();};
   async function send(){
     if(q('.send').disabled)return;
-    const instruction=prompt.value.trim()||hints[mode.value],operation=mode.value;
+    const instruction=prompt.value.trim()||(asking?'':hints[mode.value]),operation=mode.value;
+    if(!instruction){status('AIへの質問や、書いてほしいことを入力してください。');prompt.focus();return;}
     const chosen=operation==='style'?patterns.find(p=>p.id===pattern.value):null;
     if(operation==='style'&&!chosen){status('文体変更パターンがまだありません。「編集」→「文体の学習を始める」で、直し方を覚えさせてください。');return;}
     if(operation==='replace' && hasBlocks){status('写真・囲みなどを含む範囲です。置き換える本文だけを選んでください。');return;}
-    if(!blocks.contains(range.commonAncestorContainer)||writerAISelection(blocks,range).source!==source){status('原文が変わりました。対象を選択し直してください。');return;}
-    ({locate}=writerAISelection(blocks,range));clearResult();status('回答を待っています…');
+    if(!unchanged()){status('原文が変わりました。対象を選択し直してください。');return;}
+    if(!asking)({locate}=writerAISelection(blocks,range));clearResult();status('回答を待っています…');
     const controls=[provider,mode,pattern,prompt,q('.send')];controls.forEach(c=>c.disabled=true);
     try{
       await settleEdits();
@@ -756,8 +766,8 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
       const saved=chrome.storage.local.set({aiProvider:provider.value,aiHistory:history}).catch(()=>{});
       if(provider.value==='local')sendButton.textContent='実行中…';
       const local=provider.value==='local',policy=['proof','style'].includes(operation)?writerProofPolicies.instruction(await writerProofPolicies.load(store),local):{count:0,text:''};
-      const request=(chosen?writerStyle.instruction(chosen,instruction===hints.style?'':instruction,local):instruction)+policy.text;
-      const reply=provider.value==='local' ? await writerLocalReply(operation,request,source,status,controller.signal) : await chrome.runtime.sendMessage({type:'writer-ai',provider:provider.value,mode:chosen?'proof':operation,prompt:request,text:source});
+      const request=asking?instruction+(operation==='replace'?'\n\n（選んだ原稿はありません。原稿のいまの位置にそのまま入れる文章だけを書いてください。前置きや説明は書かないでください。）':''):(chosen?writerStyle.instruction(chosen,instruction===hints.style?'':instruction,local):instruction)+policy.text;
+      const reply=provider.value==='local' ? await writerLocalReply(operation,request,source,status,controller.signal) : await chrome.runtime.sendMessage({type:'writer-ai',provider:provider.value,mode:chosen?'proof':operation,prompt:request,text:asking?'（選んだ原稿はありません。指示だけに答えてください。）':source});
       if(!el.isConnected)return;
       await saved;await readPast();if(!el.isConnected)return;showOffers();
       if(provider.value==='local')sendButton.textContent='このPCで実行';
@@ -766,9 +776,9 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
       paragraph(result,reply.text);
       if(operation==='view'){
         button(result,'結果をコピー',async()=>{try{await navigator.clipboard.writeText(reply.text);status('コピーしました。');}catch{status('結果を選択してコピーしてください。');}});
-      }else button(result,'この文で置き換える',()=>{
-        if(!blocks.contains(range.commonAncestorContainer)||writerAISelection(blocks,range).source!==source){status('原文が変わりました。選択し直してください。');return;}
-        checkpoint('AI置換前');el.close();edit.replaceText(range,reply.text);msg('選択範囲を置き換えました。');
+      }else button(result,asking?'この位置に入れる':'この文で置き換える',()=>{
+        if(!unchanged()){status('原文が変わりました。選択し直してください。');return;}
+        checkpoint(asking?'AI挿入前':'AI置換前');el.close();edit.replaceText(range,reply.text);msg(asking?'AIの答えを入れました。':'選択範囲を置き換えました。');
       });
     }catch(e){if(el.isConnected)status(e.message);}finally{if(provider.value==='local')sendButton.textContent='このPCで実行';controls.forEach(c=>c.disabled=false);}
   };

@@ -124,7 +124,18 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     if(!available()||e.target!==blocks||e.isComposing||e.keyCode===229)return;
     if(e.defaultPrevented)return;
     const value=chord(e),id=Object.keys(keys).find(k=>keys[k].includes(value));
-    if(id==='ai'){e.preventDefault();e.stopPropagation();ui.dispatchEvent(new CustomEvent('writer-inline-ai'));return;}
+    if(id==='ai'){
+      e.preventDefault();e.stopPropagation();
+      // 何も選んでいなければ、カーソルのある段落を選ぶ（「段落の先頭」「段落の末尾」と同じ範囲）。
+      // 空の行なら、何も選ばずに、指示（質問）だけを送る画面で開く。
+      const sel=ui.getSelection(),line=textNode(sel.focusNode)?.closest('.text');let ask=false;
+      if(sel.rangeCount&&sel.isCollapsed&&line&&blocks.contains(line)){
+        const caret=sel.getRangeAt(0).cloneRange();
+        sel.modify('move','backward','paragraphboundary');sel.modify('extend','forward','paragraphboundary');
+        if(!line.contains(textNode(sel.focusNode))||!sel.toString().trim()){sel.removeAllRanges();sel.addRange(caret);ask=true;}
+      }
+      ui.dispatchEvent(new CustomEvent('writer-inline-ai',{detail:{ask}}));return;
+    }
     const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
     if(!vertical)return;
     const sel=ui.getSelection(),r=edit.current(),line=textNode(sel.focusNode)?.closest('.text');
