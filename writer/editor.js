@@ -684,7 +684,9 @@
   const edit=writerGestures({ui,listener,blocks,pictures,textBlock,imageBlock,attachmentBlock,marker,inline,changed,msg,selection,
     article:()=>uid, remember:(b,r)=>{active=b;range=r;},
     removed:b=>{const p=pictures.get(b);if(p){history.push({...p,time:Date.now(),action:'原稿から外す'});pictures.delete(b);}}});
-  $('#ai').onclick=()=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series}).catch(e=>msg(e.message));
+  const openAI=start=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series,start}).catch(e=>msg(e.message));
+  $('#ai').onclick=()=>openAI();
+  ui.addEventListener('writer-inline-ai',()=>{if(!ui.querySelector('dialog[open]'))openAI({mode:'replace'});},listener);
   for(const kind of ['heading','subheading'])$('#'+kind).onclick=()=>{
     const r=edit.current()||range;
     const targets=r&&!r.collapsed?Array.from(blocks.querySelectorAll('.block > .text')).filter(t=>{

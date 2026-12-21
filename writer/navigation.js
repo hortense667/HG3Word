@@ -39,7 +39,8 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     }
   }));
   const actions={left:'左へ1文字',right:'右へ1文字',up:'表示の1行上',down:'表示の1行下',home:'表示行の先頭',end:'表示行の末尾',
-    paraHome:'段落の先頭',paraEnd:'段落の末尾',back:'直前の1文字を削除',forward:'カーソル位置の1文字を削除',line:'表示の1行を削除',paragraph:'段落を削除'};
+    paraHome:'段落の先頭',paraEnd:'段落の末尾',back:'直前の1文字を削除',forward:'カーソル位置の1文字を削除',line:'表示の1行を削除',paragraph:'段落を削除',
+    ai:'インラインAI呼び出し（選択範囲を書き換える）'};
   const stored=pref('cursor-keys',{}) || {};
   const keys={};
   for(const id of Object.keys(actions)){
@@ -52,8 +53,8 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     for(const id of Object.keys(actions))keys[id]=[bindings[id]||[]].flat();
   },listener);
   function chord(e){return [e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.metaKey?'Meta':'',e.code].filter(Boolean).join('+');}
-  desk.settingsMenu.querySelector('.commands').append(button('カーソルと削除キー…',()=>{
-    const dlg=modal('カーソルと削除キー','<p>各操作の「＋追加」を押してキーを入力します。同じ操作に複数登録でき、登録済みのキーは × で個別に解除できます。英字キーには Ctrl または Alt を組み合わせます。移動時は Shift を加えると範囲を選択します。</p>');
+  desk.settingsMenu.querySelector('.commands').append(button('キーの割り当て…',()=>{
+    const dlg=modal('キーの割り当て','<p>各操作の「＋追加」を押してキーを入力します。同じ操作に複数登録でき、登録済みのキーは × で個別に解除できます。英字キーには Ctrl または Alt を組み合わせます。移動時は Shift を加えると範囲を選択します。</p>');
     for(const [id,name] of Object.entries(actions)){
       const row=make('div');row.className='keyRow';row.append(make('span',name));
       const list=make('div');list.style.cssText='display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px';
@@ -123,6 +124,7 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     if(!available()||e.target!==blocks||e.isComposing||e.keyCode===229)return;
     if(e.defaultPrevented)return;
     const value=chord(e),id=Object.keys(keys).find(k=>keys[k].includes(value));
+    if(id==='ai'){e.preventDefault();e.stopPropagation();ui.dispatchEvent(new CustomEvent('writer-inline-ai'));return;}
     const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
     if(!vertical)return;
     const sel=ui.getSelection(),r=edit.current(),line=textNode(sel.focusNode)?.closest('.text');

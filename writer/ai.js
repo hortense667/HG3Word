@@ -410,7 +410,7 @@ function writerDialogUndo(el,status){
   return {push,clear(){past=[];future=[];},forget(t){past=past.filter(v=>v.field!==t);future=future.filter(v=>v.field!==t);}};
 }
 
-globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series}){
+globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series,start}){
   const sel=ui.getSelection?.()||window.getSelection();
   const range=sel.rangeCount && sel.getRangeAt(0).cloneRange();
   if(!range||range.collapsed||!blocks.contains(range.commonAncestorContainer)){msg('本文の文章を選択してから「校正・書き換え」を押してください。');return;}
@@ -469,7 +469,8 @@ globalThis.writerAIDialog=async function({ui,blocks,edit,modal,msg,changed,check
   pattern.append(...[...patterns].sort((a,b)=>b.updated-a.updated).map(p=>new Option(p.name+'（'+p.pairs.length+'件）',p.id)));
   let history=Array.isArray(prefs.aiHistory)?prefs.aiHistory:[],pos=-1,draft='';
   if(['gemini','gpt','local'].includes(prefs.aiProvider))provider.value=prefs.aiProvider;
-  mode.value='proof';
+  // ショートカット（インラインAI呼び出し）からは「選択範囲を置き換える」で開く。
+  mode.value=start?.mode==='replace'?'replace':'proof';
   const hints={proof:'校正してください',replace:'読みやすい表現にしてください',view:'見出しを提案してください',style:'文体変更パターンに従って直してください'};
   const instructions={...hints};
   let activeMode=mode.value;
