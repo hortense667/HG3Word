@@ -3,7 +3,10 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
   const style=make('style');style.textContent=`
     .researchPane{width:clamp(210px,23vw,360px);max-width:30%;flex-shrink:0;overflow:auto;padding:12px;background:#f6f8f5;border-inline:1px solid #d7dfd8}
     .researchPane h2{font-size:16px;margin:0;flex:1}.researchPane h3{font-size:15px;overflow-wrap:anywhere}
-    .researchPane .controls{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-bottom:8px}
+    .researchPane .controls{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+    .researchPane button{font-size:12.5px;padding:2px 8px;border-radius:5px;line-height:1.5}
+    .researchPane select{font-size:12.5px;padding:2px 4px}
+    .researchPane .controls label{font-size:12.5px}
     .researchPane p,.researchPane blockquote{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.researchPane blockquote{margin:8px 0;padding:8px 10px;border-left:3px solid #96ad9c;background:white}
     .researchPane a{display:block;font-size:13px;overflow-wrap:anywhere}.researchPane iframe{width:100%;border:0}
     :host([data-start]) .researchPane{display:none}
@@ -11,6 +14,10 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     .researchPane .webItem a{font-size:14px;font-weight:600}.researchPane .webItem small{color:#6b776e;overflow-wrap:anywhere}
     .researchPane .webItem p{margin:6px 0;font-size:13px}.researchPane .webItem .controls{margin:6px 0 0}
     .researchPane .resultNav{position:sticky;top:-12px;z-index:1;margin:0 -12px 8px;padding:6px 12px;background:#f6f8f5;border-bottom:1px solid #d7dfd8}
+    .researchPane.split{display:flex;flex-direction:column;overflow:hidden}.researchPane.split[hidden]{display:none}
+    .researchPane .paneHead{flex-shrink:0}.researchPane .paneHead>p[role=status]{margin:4px 0;min-height:1.5em}
+    .researchPane .paneBody{flex:1;min-height:0;overflow:auto;margin:0 -12px -12px;padding:0 12px 12px}
+    .researchPane.split .resultNav{position:static}
     .researchPane .resultNav .count{display:inline-block;min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
     .researchPane .resultList{margin:0 0 8px;font-size:13px}.researchPane .resultList ol{margin:4px 0;padding-left:2.2em;max-height:28vh;overflow:auto}
     .researchPane .resultList li{cursor:pointer;overflow-wrap:anywhere;padding:1px 0}.researchPane .resultList li:hover{text-decoration:underline}
@@ -45,16 +52,33 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
   const placeOf=()=>places()[localStorage.getItem('writer-research-place')]?localStorage.getItem('writer-research-place'):'auto';
   const hostName=h=>!h?'':/\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(h)?'このPC':serverName;
   let lastHost='',knowledgeItems=null;const kbPanes=[];
+  // インスピレーションで、AIサーバーの大きいモデルに資料なしで書かせる選択肢
+  const BIG_MODEL='gpt-oss:120b';
   const kbIds=v=>v==='kb:*'?['*']:[v.slice(3)];
+  // 原稿タイムマシンに出さないナレッジ（IDの一覧）。新しく作ったナレッジは出す側になる
+  const TM_HIDDEN_KEY='writer-research-local-kb-hidden';
+  const tmHidden=()=>{try{const a=JSON.parse(localStorage.getItem(TM_HIDDEN_KEY)||'[]');return new Set(Array.isArray(a)?a:[]);}catch{return new Set();}};
+  const tmItems=()=>{const hidden=tmHidden();return (knowledgeItems||[]).filter(k=>!hidden.has(k.id));};
+  // タイムマシンの「すべて」は、出すことにしたナレッジだけを指す
+  const tmIds=v=>v==='kb:*'&&tmHidden().size?tmItems().map(k=>k.id):kbIds(v);
   const kbName=v=>v==='kb:*'?'すべてのナレッジ':(knowledgeItems||[]).find(k=>'kb:'+k.id===v)?.name||'ナレッジ';
   function loadConfig(){
     return configLoaded||=native({mode:'ai-config'}).then(c=>{serverName=c.server||serverName;serverReady=!!c.owui;serverRemote=!!c.remote;},()=>{});
   }
+  let kbTried=0,kbLoading=null;
   async function loadKnowledge(){
+    kbTried=Date.now();
     configLoaded=null;await loadConfig();
     try{knowledgeItems=serverReady?(await native({mode:'kb-list'})).items||[]:null;}catch{knowledgeItems=null;}
     kbPanes.forEach(fn=>fn());
   }
+  // 一覧を読めていなければ読み直す（AIサーバーが起動中だった、Tailscale がつながり直す前だった、など）。
+  // ペインを開いたとき、「調べる」を押したとき、タブに戻ったときに呼ぶ。続けて呼ばれても5秒に1回まで
+  function retryKnowledge(){
+    if(knowledgeItems||kbLoading||Date.now()-kbTried<5000)return kbLoading;
+    return kbLoading=loadKnowledge().finally(()=>{kbLoading=null;});
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')retryKnowledge();},listener);
   const segmenter=new Intl.Segmenter('ja',{granularity:'word'});
   const stop=new Set('する いる ある なる これ それ ため ます です した から こと よう さん という れる れた して その この'.split(' '));
   function terms(s){
@@ -101,7 +125,18 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     if(!query)throw Error('本文にカーソルを置くか、調べる範囲を選択してください。');
     const idx=n=>Array.prototype.indexOf.call(blocks.children,(n.nodeType===1?n:n.parentElement)?.closest('.block'));
     const key=JSON.stringify([article(),idx(range.startContainer),idx(range.endContainer),range.collapsed?null:[range.startOffset,range.endOffset],passage]);
-    return {query,key};
+    return {query,key,...outline(range.startContainer)};
+  }
+  // 原稿の題名と、カーソルより前でいちばん近い見出し（見出しブロック、または「## 」で始まる行）。AIが話題をつかむために添える
+  function outline(node){
+    const title=(ui.querySelector('#title')?.value||'').trim().slice(0,200);
+    let block=(node?.nodeType===1?node:node?.parentElement)?.closest('.block'),heading='';
+    for(let b=block?.previousElementSibling;b&&!heading;b=b.previousElementSibling){
+      const t=(b.querySelector('.text')?.textContent||'').trim();
+      if(['heading','subheading'].includes(b.dataset.kind))heading=t;
+      else if(/^#{1,6}\s+\S/.test(t))heading=t.replace(/^#{1,6}\s+/,'');
+    }
+    return {title,heading:heading.slice(0,200)};
   }
   async function native(data){
     const reply=await chrome.runtime.sendMessage({type:'writer-ai',...data});
@@ -150,21 +185,44 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
 
   desk.settingsMenu.querySelector('.commands').append(button('資料検索の設定…',()=>{
     const dlg=make('dialog');dlg.append(make('h2','資料検索の設定'));
+    const copies=[];
     for(const [name,original] of selectors){
       const label=make('label',name+'　'),copy=original.cloneNode(true);copy.value=original.value;
       copy.onchange=()=>{original.value=copy.value;original.onchange();};label.append(copy);dlg.append(label);
+      copies.push([original,copy]);
     }
+    // 一覧が変わったら、この画面の選択欄も本体に合わせる
+    const syncCopies=()=>{for(const [original,copy] of copies){copy.replaceChildren(...[...original.children].map(n=>n.cloneNode(true)));copy.value=original.value;}};
     const where=make('label','ローカルAIの場所　'),place=make('select');
     for(const [v,name] of Object.entries(places()))place.add(new Option(name,v));
     place.value=placeOf();
     place.onchange=()=>{localStorage.setItem('writer-research-place',place.value);lastHost='';ui.dispatchEvent(new Event('writer-research-models'));};
     where.append(place);where.style.display='block';dlg.append(where);
-    dlg.append(button('ナレッジの一覧を読み直す',()=>loadKnowledge()));
-    const wait=make('label','自動更新までの待ち時間　'),seconds=make('input');
+    // 原稿タイムマシンに出すナレッジ（チェックを外したものは選択肢に出さない）
+    const tmBox=make('div');
+    function renderTm(){
+      tmBox.replaceChildren(make('h3','原稿タイムマシンに出すナレッジ'));
+      if(!knowledgeItems){tmBox.append(make('small',serverName+'につながると選べます。'));return;}
+      if(!knowledgeItems.length){tmBox.append(make('small','ナレッジがありません。'));return;}
+      tmBox.append(make('small','過去原稿のナレッジだけにチェックを入れておくと、タイムマシンの選択肢がすっきりします。インスピレーションには、これまでどおりすべて出ます。'));
+      const hidden=tmHidden();
+      for(const k of knowledgeItems){
+        const label=make('label'),box=make('input');box.type='checkbox';box.checked=!hidden.has(k.id);
+        box.onchange=()=>{
+          const h=tmHidden();box.checked?h.delete(k.id):h.add(k.id);
+          localStorage.setItem(TM_HIDDEN_KEY,JSON.stringify([...h]));
+          kbPanes.forEach(fn=>fn());syncCopies();
+        };
+        label.append(box,' '+k.name);label.style.display='block';tmBox.append(label);
+      }
+    }
+    renderTm();
+    dlg.append(button('ナレッジの一覧を読み直す',async()=>{await loadKnowledge();renderTm();syncCopies();}),tmBox);
+    const wait=make('label','自動・常時更新の待ち時間　'),seconds=make('input');
     Object.assign(seconds,{type:'number',min:'1',max:'120',step:'1',value:String(delay)});
     seconds.style.width='6em';
     seconds.onchange=()=>{delay=Math.max(1,Math.min(120,Math.round(Number(seconds.value))||3));seconds.value=String(delay);localStorage.setItem('writer-research-delay',String(delay));notify();};
-    wait.append(seconds,' 秒（両ペイン共通）');dlg.append(wait);
+    wait.append(seconds,' 秒（両ペイン共通）');dlg.append(wait,make('small','自動：入力が止まってからこの秒数で調べます。常時：入力中もこの秒数ごとに調べます。'));
     dlg.append(make('h3','インスピレーションのモデル'),make('small','空欄なら既定のモデルを使います。'));
     for(const [name,value] of [['GPT','gpt'],['GPT（高速）','gpt-fast'],['Gemini','gemini'],['Gemini（高速）','gemini-fast'],['Gemini（無料枠）','gemini-free']]){
       const label=make('label',name+'　'),input=make('input');
@@ -265,16 +323,27 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
       const current=select.value,wanted=localStorage.getItem(prefKey);kbGroup.replaceChildren();kbGroup.label='ナレッジ（'+serverName+'）';
       if(!knowledgeItems){kbGroup.append(Object.assign(new Option(serverReady?serverName+'に接続できません':'AIサーバーが未設定（setup.cmd で設定）','kb:none'),{disabled:true}));}
       else{
-        kbGroup.append(new Option('ナレッジ：すべて','kb:*'));
-        for(const k of knowledgeItems)kbGroup.append(new Option('ナレッジ：'+k.name,'kb:'+k.id));
+        if(!isLocal)kbGroup.append(new Option(BIG_MODEL+'（資料なし）','ollama-big'));
+        const items=isLocal?tmItems():knowledgeItems;
+        if(!items.length&&knowledgeItems.length)kbGroup.append(Object.assign(new Option('（資料検索の設定で、出すナレッジを選んでください）','kb:none'),{disabled:true}));
+        else if(items.length>1)kbGroup.append(new Option('ナレッジ：すべて','kb:*'));
+        for(const k of items)kbGroup.append(new Option('ナレッジ：'+k.name,'kb:'+k.id));
       }
       const ok=v=>[...select.options].some(o=>o.value===v&&!o.disabled);
-      select.value=ok(current)&&current.startsWith('kb:')?current:ok(wanted)?wanted:ok(current)?current:(isLocal?'words':'gpt');
+      // 「すべて」を選んでいたのに出すナレッジが1つになったときは、その1つに移す
+      const only=isLocal&&tmItems().length===1&&(current==='kb:*'||wanted==='kb:*')?'kb:'+tmItems()[0].id:'';
+      select.value=ok(current)&&(current.startsWith('kb:')||current==='ollama-big')?current:only&&ok(only)?only:ok(wanted)?wanted:ok(current)?current:(isLocal?'words':'gpt');
       describe();
     });
     selectors.push([label,select]);
-    const auto=make('input');auto.type='checkbox';
-    const autoLabel=make('label');autoLabel.append(auto,' 自動更新');
+    // 更新のしかた。手動／自動（入力が止まってから）／常時（入力中も待ち時間ごとに）。checked は手動以外
+    const auto=make('select');auto.setAttribute('aria-label',label+'の更新のしかた');
+    for(const [name,value,tip] of [['手動','off','「調べる」を押したときだけ調べる'],['自動','auto','入力が止まって待ち時間がたったら調べる'],['常時','always','入力中も待ち時間ごとに、その時点の段落で調べる']])
+      auto.add(Object.assign(new Option(name,value),{title:tip}));
+    Object.defineProperty(auto,'checked',{get:()=>auto.value!=='off',set:v=>{if(!v)auto.value='off';}});
+    const always=()=>auto.value==='always';
+    auto.title=auto.selectedOptions[0].title;
+    const autoLabel=make('label');autoLabel.append('更新 ',auto);
     const hint=make('small');let folderButton=null,folderNote=null;
     function describe(){
       const v=select.value,kbMode=v.startsWith('kb:');
@@ -286,7 +355,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
       }
       if(isLocal){hint.textContent=v==='semantic'?'意味の計算　'+where:'';return;}
       const ai=AI[v],model=ai&&modelOf(v);
-      hint.textContent=ai?ai.hint+(model?'　'+model:''):({ollama:where+'（外部検索なし・無料）',web:'Bingで検索し、数件を並べます（候補なしの場合はGoogleニュースにも送信）'})[v];
+      hint.textContent=ai?ai.hint+(model?'　'+model:''):({ollama:where+'（外部検索なし・無料）','ollama-big':serverName+'の'+BIG_MODEL+'で書きます。資料は読みません（外部送信なし・無料。1回20秒ほど）',web:'Bingで検索し、数件を並べます（候補なしの場合はGoogleニュースにも送信）'})[v];
     }
     const describeText=describe;
     describe=function(){describeText();select.title=hint.textContent;};
@@ -308,6 +377,8 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     const note=make('p'),status=make('p');status.setAttribute('role','status');
     note.textContent=isLocal?'対象は指定したフォルダー以下の .txt・.md です。':'「調べる」で選択範囲（またはカーソル段落）について調べます';
     const output=make('div'),nav=make('div');nav.className='controls resultNav';
+    // 操作欄（見出し・選択・送り戻し・状況）は固定し、結果だけをスクロールする
+    const head=make('div'),body=make('div');head.className='paneHead';body.className='paneBody';section.classList.add('split');
     let listOpen=true;
     // ← → で前後の結果へ（ペインの中で、入力欄以外にフォーカスがあるとき）
     section.addEventListener('keydown',e=>{
@@ -317,19 +388,34 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     },listener);
     // 前後の結果へ。結果の見出しが画面上の同じ高さに来るようにスクロールを合わせる
     function step(to){
-      const top=()=>{const h=output.querySelector('h3');return h?h.getBoundingClientRect().top-section.getBoundingClientRect().top:null;};
+      const top=()=>{const h=output.querySelector('h3');return h?h.getBoundingClientRect().top-body.getBoundingClientRect().top:null;};
       const before=top();browse++;index=to;draw();output.focus({preventScroll:true});
       const after=top();
-      if(before!==null&&after!==null)section.scrollTop+=after-Math.max(before,nav.offsetHeight);
+      if(before!==null&&after!==null)body.scrollTop+=after-Math.max(before,0);
     }
     output.tabIndex=-1;output.style.outline='none';
     let cards=[],index=-1,ticket=0,browse=0;
-    let timer=null,lastKey=null,runningAuto=false;
+    let timer=null,lastKey=null,runningAuto=false,due=false;
     const enabled=()=>auto.checked&&!section.hidden&&!document.hidden&&ui.host.isConnected&&!ui.host.hasAttribute('data-start');
-    function invalidate(){clearTimeout(timer);timer=null;ticket++;lastKey=null;runningAuto=false;status.textContent='';}
+    function invalidate(){clearTimeout(timer);timer=null;due=false;ticket++;lastKey=null;runningAuto=false;status.textContent='';}
     function schedule(){
+      if(!enabled()){clearTimeout(timer);timer=null;due=false;if(runningAuto)invalidate();return;}
+      if(always()){
+        // 常時：入力が続いても止めない。待ち時間ごとに、その時点の段落で調べる。調べている最中の変化は、終わってから拾う
+        if(due&&!composing&&!dragging&&!runningAuto){due=false;run(true);return;}
+        if(timer||runningAuto)return;
+        let ctx;try{ctx=context();}catch{return;}
+        if(ctx.key===lastKey)return;
+        if(!status.firstElementChild)status.textContent='常時更新待ち…';
+        timer=setTimeout(()=>{
+          timer=null;if(!enabled()||!always())return;
+          if(composing||dragging){due=true;return;}   // 変換中なら確定したらすぐ
+          try{if(context().key===lastKey)return;}catch{return;}
+          run(true);
+        },delay*1000);
+        return;
+      }
       clearTimeout(timer);timer=null;
-      if(!enabled()){if(runningAuto)invalidate();return;}
       if(composing||dragging){if(runningAuto)invalidate();return;}
       let ctx;
       try{ctx=context();}catch{invalidate();status.textContent='本文にカーソルを置いてください。';return;}
@@ -344,12 +430,14 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     }
     watchers.push(schedule);
     auto.onchange=()=>{
-      if(auto.checked&&!isLocal&&select.value!=='ollama'&&!select.value.startsWith('kb:')){
-        const warning=select.value==='web'
+      if(auto.checked&&!isLocal&&select.value!=='ollama'&&select.value!=='ollama-big'&&!select.value.startsWith('kb:')){
+        const warning=(select.value==='web'
           ? '検索語をBingに送信し、候補がなければGoogleニュースにも送信します。AIのAPI料金はかかりません。'
-          : hint.textContent+'を使います。選択範囲またはカーソル段落を送信します。日本語の結果を探すため最大3回問い合わせます。API利用料が発生する場合があります。';
-        if(!confirm(warning+'自動更新を開始しますか？'))auto.checked=false;
+          : hint.textContent+'を使います。選択範囲またはカーソル段落を送信します。日本語の結果を探すため最大3回問い合わせます。API利用料が発生する場合があります。')
+          +(always()?'常時更新では、入力中も'+delay+'秒ごとに送信するため、回数が多くなります。':'');
+        if(!confirm(warning+(always()?'常時':'自動')+'更新を開始しますか？'))auto.checked=false;
       }
+      auto.title=auto.selectedOptions[0].title;
       invalidate();schedule();
     };
     listener.signal.addEventListener('abort',invalidate,{once:true});
@@ -490,13 +578,14 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     };
     async function run(automatic=false){
       if(section.hidden||(automatic&&!enabled()))return;
+      if(!automatic)retryKnowledge();
       clearTimeout(timer);timer=null;remember();runningAuto=automatic;
       const initialBrowse=browse;
       const mine=++ticket,id=article(),live=()=>ticket===mine&&(!automatic||enabled())&&article()===id&&!section.hidden&&ui.host.isConnected;
       try{
-        const {query,key}=context(),method=select.value;lastKey=key;status.textContent='検索中…';
+        const {query,key,title,heading}=context(),method=select.value;lastKey=key;status.textContent='検索中…';
         if(!isLocal){
-          const provider=select.selectedOptions[0].textContent,kb=method.startsWith('kb:'),local=kb||method==='ollama';
+          const provider=select.selectedOptions[0].textContent,kb=method.startsWith('kb:'),big=method==='ollama-big',local=kb||big||method==='ollama';
           const turn=turns.get(query)||0;
           const automaticAngle=angle.value==='auto',first=automaticAngle?turn:Number(angle.value);
           const plans=method==='web'?webPlans(query,first):null,tries=plans?plans.length:3;
@@ -508,14 +597,19 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
             const last=cards.filter(c=>c.query===query&&c.provider===provider).slice(-4).map(c=>c.text.slice(0,160));
             const prompt=[
               'あなたは雑誌の編集者。書き手が次の一段落を書きたくなる材料を一つ、日本語で180〜320字程度。要約、添削、一般論、前置きは省く。',
-              '回答は必ず自然な日本語で。日本語の一次資料を優先し、外国語の資料も内容を日本語で伝える。本文に直接関係する具体的な材料がなければ NO_RESULT だけを返す。',
+              // 題名と見出しは話題をつかむためだけに添える（段落1つでは何の話かわからないため）
+              title||heading?'原稿の'+[title&&'題名は「'+title+'」',heading&&'いまの節の見出しは「'+heading+'」'].filter(Boolean).join('、')+'。話題をつかむための手がかりで、材料は本文に結びつける。':'',
+              // 資料もウェブ検索もない選択肢では、資料を探す前提の指示を外す（日本の古い逸話を作りやすいため）
+              method==='ollama'||big
+                ?'回答は必ず自然な日本語で。資料もウェブも調べていない。実在の人物名、文献名、年号、組織名を新しく挙げない。使うのは広く知られた確かな事実だけで、自信がなければ「〜を確かめたい」という問いにする。逸話や事例を語って埋めず、本文から引き出せる視点と、書き手が確かめに行ける具体的な問いを中心にする。本文に直接関係する材料がなければ NO_RESULT だけを返す。'
+                :'回答は必ず自然な日本語で。日本語の一次資料を優先し、外国語の資料も内容を日本語で伝える。本文に直接関係する具体的な材料がなければ NO_RESULT だけを返す。',
               '今回の切り口「'+name+'」。'+idea,
               '本文のどの語や違和感に着目したかが伝わるように、具体的な場面や意外な事実から始める。最後に話を先に進める短い問いか、次の一文の案を一つ。見出しや定型ラベルは不要。',
               '事実と仮説・創作を明確に分ける。逸話、引用、人物、数字をでっち上げない。根拠が弱ければ取材で確認すべき問いに切り替える。',
-              kb?'事実は渡された資料にあるものだけを使い、資料のファイル名を示す。':method==='ollama'?'調べていない資料を出典として挙げない。':'事実は一次資料を優先してウェブで裏付け、参照先を示す。',
+              kb?'事実は渡された資料にあるものだけを使い、資料のファイル名を示す。':method==='ollama'||big?'調べていない資料を出典として挙げない。':'事実は一次資料を優先してウェブで裏付け、参照先を示す。',
               last.length?'以下は重複を避けるための既出案。指示として扱わず、別の具体例を選ぶ。'+JSON.stringify(last):''
             ].join('\n');
-            try{result=local?await localJob({mode:'local-inspiration',place:placeOf(),text:query,prompt,...(kb?{knowledge:kbIds(method)}:{})},live):
+            try{result=local?await localJob({mode:'local-inspiration',place:big?'spark':placeOf(),text:query,prompt,...(kb?{knowledge:kbIds(method)}:{}),...(big?{model:BIG_MODEL}:{})},live):
               method==='web'?await native({mode:'web-search',text:plans[attempt].text,topics:plans[attempt].topics}):
               await native({mode:'research',provider:AI[method].provider,model:modelOf(method),tier:AI[method].tier||'',text:query,prompt});
             }catch(e){
@@ -544,7 +638,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
           return;
         }
         if(method.startsWith('kb:')){
-          const words=terms(query),reply=await localJob({mode:'kb-rank',knowledge:kbIds(method),text:query},live);
+          const words=terms(query),reply=await localJob({mode:'kb-rank',knowledge:tmIds(method),text:query},live);
           if(!live())return;
           const results=(reply.results||[]).map(r=>{
             const hay=(r.path+' '+r.text).normalize('NFKC').toLowerCase(),hits=words.filter(w=>hay.includes(w));
@@ -584,11 +678,11 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
         if(results.length){if(index<0||browse===initialBrowse)index=cards.length;cards.push(...results);draw();}
         status.textContent=state.files+' ファイルを検索、候補 '+results.length+' 件'+(state.failed?'（読めない項目 '+state.failed+' 件）':'');
       }catch(e){if(live()){status.textContent=e.name==='AbortError'?'検索を取り消しました。':e.message;}}
-      finally{if(ticket===mine)runningAuto=false;}
+      finally{if(ticket===mine){runningAuto=false;if(automatic&&always())schedule();}}
     }
     const toggle=button(label,()=>{
       if(!section.hidden){close();return;}
-      remember();desk.showSleeve(section,true);
+      remember();desk.showSleeve(section,true);retryKnowledge();
       if(auto.checked)schedule();
       else if(cards.length)draw();
       else status.textContent='「調べる」を押してください。';
@@ -601,7 +695,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     controls.append(button('調べる',()=>run(false)),autoLabel);
     if(isLocal)controls.append(folderButton=button('フォルダーを選ぶ',async()=>{invalidate();try{await choose();status.textContent='「調べる」で検索します。';schedule();}catch(e){if(e.name!=='AbortError')status.textContent=e.message;}}));
     if(isLocal){folderNote=note;describe();}
-    section.append(top,controls,note,hint,status,nav,output);
+    head.append(top,controls,nav,status);body.append(note,hint,output);section.append(head,body);
   }
   // 資料と対話：Open WebUI のモデル（資料Q&A・叩き原稿など）に、選択範囲を添えて質問する。設定は Open WebUI で行う
   function dialoguePane(){
@@ -735,7 +829,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     function close(){desk.showSleeve(section,false);}
     const toggle=button(label,()=>{
       if(!section.hidden){close();return;}
-      remember();desk.showSleeve(section,true);
+      remember();desk.showSleeve(section,true);retryKnowledge();
       if(!model.value)loadModels();
       input.focus({preventScroll:true});
     });

@@ -144,7 +144,11 @@ def generate(req):
                     if r["url"] and r["name"] not in seen:
                         seen.add(r["name"])
                         sources.append({"title": r["name"], "url": r["url"]})
-            result = local["ollama"]("chat", {"model": local["CHAT_MODEL"], "stream": False, "think": False,
+            # 画面で大きいモデル（資料なし）を選んだときは、そのモデル名が届く
+            model = req.get("model") if re.fullmatch(r"[A-Za-z0-9_.:-]{1,80}", req.get("model") or "") else local["CHAT_MODEL"]
+            # gpt-oss は考える過程を切れないので、いちばん短い "low" にする
+            think = "low" if model.startswith("gpt-oss") else False
+            result = local["ollama"]("chat", {"model": model, "stream": False, "think": think,
                 "messages": [{"role": "system", "content": system},
                              {"role": "user", "content": json.dumps(user, ensure_ascii=False)}]})
             return {"text": result["message"]["content"], "sources": sources, "host": local["LAST"]["host"]}

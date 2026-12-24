@@ -12,15 +12,17 @@
 .notePreview p{margin:.25em 0}.notePreview blockquote+p{font-size:.9em;color:#525e57}
 .notePreview :is(ul,ol){margin:.25em 0;padding-left:1.8em}.notePreview li p{white-space:pre-wrap}
 .richFields{padding:10px;background:#f7f9f7}.richFields textarea{field-sizing:content;min-height:3em;font:inherit}
-.richMarker>button{font-size:12px;opacity:0}.richMarker:hover>button,.richMarker:focus-within>button{opacity:1}main{font:16px/1.8 system-ui,sans-serif;color:#242927;background:white;height:100vh;display:flex;flex-direction:column}header,nav{display:flex;align-items:center;gap:8px;padding:10px clamp(12px,4vw,60px);flex-wrap:wrap;border-bottom:1px solid #e4e8e6}header .identity{flex:1 1 230px;min-width:0}#title[hidden]{display:none}#currentTitle{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}#currentIds{font:12px/1.4 system-ui;color:#50645b;user-select:all}button{font:inherit;font-size:14px;border:1px solid #d2d9d5;border-radius:6px;background:white;color:#263630;padding:5px 11px;cursor:pointer}button:hover{background:#eff6f2}#status{font-size:13px;color:#375647;padding:4px clamp(12px,4vw,60px);white-space:pre-wrap}#scroll{overflow:auto;flex:1}article{width:min(710px,91%);margin:40px auto 24vh}#title{display:block;box-sizing:border-box;width:100%;field-sizing:content;min-height:1.5em;resize:none;overflow-wrap:anywhere;font:bold 32px/1.5 system-ui;border:0;outline:0;margin-bottom:18px}.block{position:relative;margin:12px 0}.text{min-height:1.8em;white-space:pre-wrap;overflow-wrap:anywhere;outline:0}.heading{font-size:25px;font-weight:bold}figure{margin:0;background:#f5f7f5;padding:12px}figure img{display:block;max-width:100%;max-height:420px;margin:auto}figure input:not([type=checkbox]){width:100%;font:inherit;border:0;border-bottom:1px solid #d7dfda;background:transparent}details,label{font-size:13px}summary{cursor:pointer}aside{margin:8px 0;color:#577065;border-top:1px dashed #a4b2a9;padding:4px}#fallback{width:100%;height:90px}a{color:#087859}button:disabled{opacity:.5}#blocks{outline:0}figure img{cursor:grab;-webkit-user-drag:element}.block.drop-before{box-shadow:0 -3px #11684f}.block.drop-after{box-shadow:0 3px #11684f}.caption{display:block;width:100%;field-sizing:content;min-height:1.8em;resize:none;overflow:hidden;overflow-wrap:anywhere;font:inherit;background:transparent;border:0;border-bottom:1px solid #d7dfda}.compactNext{margin-bottom:0}.compactNext+.block{margin-top:0}[hidden]{display:none!important}:host([data-start]) nav,:host([data-start]) #scroll,:host([data-start]) .doc,:host([data-start]) #export,:host([data-start]) #versions,:host([data-start]) #cursor{display:none}dialog{font:15px/1.55 system-ui;color:#24352e;border:1px solid #bdcdc4;border-radius:10px;padding:24px;width:min(700px,94vw);max-height:85vh;overflow:auto}dialog h2{margin:0 0 16px}dialog label{display:block;margin:10px 0}dialog input:not([type=checkbox]),dialog select{padding:6px;font:inherit;max-width:100%}.entry{display:block;text-align:left;width:100%;margin:6px 0}.filters{display:flex;gap:6px;flex-wrap:wrap}.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px;margin:6px 0}.comparison div{padding:8px;background:#f6f6f6}.comparison b{display:block}.comparison img{max-width:100%;max-height:150px;display:block}.comparison mark{background:#ffe39b}:host([data-start]) header{max-width:650px;margin:12vh auto;padding:32px;border:1px solid #d2d9d5;border-radius:10px}:host([data-start]) .identity{flex-basis:100%;font-size:24px;margin-bottom:12px}:host([data-start]) #fresh{background:#11684f;color:white}.text.subheading{font-size:1.12em;font-weight:bold}.text.heading{font-size:1.4em;font-weight:bold}</style>
-    <main><header><div class="identity"><b id="currentTitle"></b><div id="currentIds"></div><small id="folderHint" class="editingOnly" style="display:block;color:var(--hg-muted,#62736b);font-size:11px"></small></div><button id="resume" hidden>編集を再開</button><button id="newTab">別タブを開く</button><button id="fresh">新規作成</button><button id="importText">テキスト・Markdownを新規原稿として開く…</button><button id="insertTextFile">テキスト・Markdownを本文に挿入…</button><button id="importWord">Wordから取り込む…</button><button id="library">開く</button><button id="write" class="doc">保存</button><button id="moveSeries" class="doc editingOnly">連載を変更…</button><button id="emptyTrash">くずかごを空にする…</button><button id="saveAs" class="doc">別名で保存</button><button id="settings">保存先設定</button><button id="versions">版の履歴</button><button id="cursor">外部エディター連携</button><button id="cmsSettings">CMS画像サイズ…</button><button id="export">画像を登録して本文をコピー</button><button id="exit">閉じる</button></header>
+.richMarker>button{font-size:12px;opacity:0}.richMarker:hover>button,.richMarker:focus-within>button{opacity:1}main{font:16px/1.8 system-ui,sans-serif;color:#242927;background:white;height:100vh;display:flex;flex-direction:column}header,nav{display:flex;align-items:center;gap:8px;padding:10px clamp(12px,4vw,60px);flex-wrap:wrap;border-bottom:1px solid #e4e8e6}header .identity{flex:1 1 230px;min-width:0}#title[hidden]{display:none}#currentTitle{display:block;max-width:100%;white-space:normal;overflow-wrap:anywhere}#currentIds{font:12px/1.4 system-ui;color:#50645b;user-select:all}button{font:inherit;font-size:14px;border:1px solid #d2d9d5;border-radius:6px;background:white;color:#263630;padding:5px 11px;cursor:pointer}button:hover{background:#eff6f2}header .meta{display:flex;align-items:baseline;gap:1em;min-width:0;white-space:nowrap;overflow:hidden}header .meta>#currentIds{flex:none}header .meta>#folderHint{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}#status{font:12px/1.4 system-ui;color:#375647;white-space:pre-wrap;cursor:pointer}#status:empty{display:none}.identity:has(#status:not(:empty)) .meta{display:none}#scroll{overflow:auto;flex:1}article{width:min(710px,91%);margin:40px auto 24vh}#title{display:block;box-sizing:border-box;width:100%;field-sizing:content;min-height:1.5em;resize:none;overflow-wrap:anywhere;font:bold 32px/1.5 system-ui;border:0;outline:0;margin-bottom:18px}.block{position:relative;margin:12px 0}.text{min-height:1.8em;white-space:pre-wrap;overflow-wrap:anywhere;outline:0}.heading{font-size:25px;font-weight:bold}figure{margin:0;background:#f5f7f5;padding:12px}figure img{display:block;max-width:100%;max-height:420px;margin:auto}figure input:not([type=checkbox]){width:100%;font:inherit;border:0;border-bottom:1px solid #d7dfda;background:transparent}details,label{font-size:13px}summary{cursor:pointer}aside{margin:8px 0;color:#577065;border-top:1px dashed #a4b2a9;padding:4px}#fallback{width:100%;height:90px}a{color:#087859}button:disabled{opacity:.5}#blocks{outline:0}figure img{cursor:grab;-webkit-user-drag:element}.block.drop-before{box-shadow:0 -3px #11684f}.block.drop-after{box-shadow:0 3px #11684f}.caption{display:block;width:100%;field-sizing:content;min-height:1.8em;resize:none;overflow:hidden;overflow-wrap:anywhere;font:inherit;background:transparent;border:0;border-bottom:1px solid #d7dfda}.compactNext{margin-bottom:0}.compactNext+.block{margin-top:0}[hidden]{display:none!important}:host([data-start]) nav,:host([data-start]) #scroll,:host([data-start]) .doc,:host([data-start]) #export,:host([data-start]) #versions,:host([data-start]) #cursor{display:none}dialog{font:15px/1.55 system-ui;color:#24352e;border:1px solid #bdcdc4;border-radius:10px;padding:24px;width:min(700px,94vw);max-height:85vh;overflow:auto}dialog h2{margin:0 0 16px}dialog label{display:block;margin:10px 0}dialog input:not([type=checkbox]),dialog select{padding:6px;font:inherit;max-width:100%}.entry{display:block;text-align:left;width:100%;margin:6px 0}.filters{display:flex;gap:6px;flex-wrap:wrap}.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:8px;margin:6px 0}.comparison div{padding:8px;background:#f6f6f6}.comparison b{display:block}.comparison img{max-width:100%;max-height:150px;display:block}.comparison mark{background:#ffe39b}:host([data-start]) header{max-width:650px;margin:12vh auto;padding:32px;border:1px solid #d2d9d5;border-radius:10px}:host([data-start]) .identity{flex-basis:100%;font-size:24px;margin-bottom:12px}:host([data-start]) #fresh{background:#11684f;color:white}.text.subheading{font-size:1.12em;font-weight:bold}.text.heading{font-size:1.4em;font-weight:bold}</style>
+    <main><header><div class="identity"><b id="currentTitle"></b><div class="meta"><div id="currentIds"></div><small id="folderHint" class="editingOnly" style="color:var(--hg-muted,#62736b);font-size:11px"></small></div><div id="status" role="status" title="クリックで消す"></div></div><button id="resume" hidden>編集を再開</button><button id="newTab">別タブを開く</button><button id="fresh">新規作成</button><button id="importText">テキスト・Markdownを新規原稿として開く…</button><button id="insertTextFile">テキスト・Markdownを本文に挿入…</button><button id="importWord">Wordから取り込む…</button><button id="library">開く</button><button id="write" class="doc">保存</button><button id="moveSeries" class="doc editingOnly">連載を変更…</button><button id="emptyTrash">くずかごを空にする…</button><button id="saveAs" class="doc">別名で保存</button><button id="settings">保存先設定</button><button id="versions">版の履歴</button><button id="cursor">外部エディター連携</button><button id="cmsSettings">CMS画像サイズ…</button><button id="export">画像を登録して本文をコピー</button><button id="exit">閉じる</button></header>
     <nav><button id="undo" title="Ctrl+Z">元に戻す</button><button id="redo" title="Ctrl+Y / Ctrl+Shift+Z">やり直す</button><button id="ai">校正・書き換え</button><button id="styleLearn">文体の学習を始める</button><button id="stylePatterns">文体変更パターン…</button><button id="heading">大見出し／本文</button><button id="subheading">小見出し／本文</button><button id="listUL">箇条書き</button><button id="listOL">番号付きリスト</button><button id="codeBlock">コード枠</button><button id="mediaEmbed">URL埋め込み</button><button id="noteLayout">noteの見出し画像・目次</button><button id="video">動画</button><button id="quotation">引用と出典</button><button id="attach">PDF・音声ファイル</button><button id="pdfRef">PDF添付メモ</button><button id="bold">太字</button><button id="link">リンク</button><button id="photo">＋ 写真</button><button id="box">＋ 囲み</button><button id="rule">＋ 区切り線</button><button id="photoSlot">写真の位置を指定</button><button id="legacy">原稿の記号を入力</button><button id="page">＋ 改ページ</button><input type="file" id="files" accept="image/*" multiple hidden></nav>
-    <div id="status" role="status"></div><textarea id="fallback" readonly hidden></textarea><div id="scroll"><article><textarea id="title" rows="1" wrap="soft" placeholder="下書きのタイトル" aria-label="下書きのタイトル"></textarea><div id="blocks" contenteditable="true" role="textbox" aria-multiline="true" aria-label="本文"></div></article></div></main>`;
+    <textarea id="fallback" readonly hidden></textarea><div id="scroll"><article><textarea id="title" rows="1" wrap="soft" placeholder="下書きのタイトル" aria-label="下書きのタイトル"></textarea><div id="blocks" contenteditable="true" role="textbox" aria-multiline="true" aria-label="本文"></div></article></div></main>`;
   const $=s=>ui.querySelector(s),blocks=$('#blocks');
   let statusTimer;
+  // メッセージは見出しの2行目に出す。クリックで消すと、原稿IDと保存先の行に戻る
+  $('#status').addEventListener('click',()=>{clearTimeout(statusTimer);$('#status').textContent='';});
   function msg(text){
     clearTimeout(statusTimer);$('#status').textContent=text;
-    if(['保存しました。','選択内容をポケットに控えました。','ポケットに控えました。','ポケットへ切り取りました。','ポケットの内容を本文にコピーしました。'].includes(text)){
+    if(/^PCに保存しました：/.test(text)||['保存しました。','選択内容をポケットに控えました。','ポケットに控えました。','ポケットへ切り取りました。','ポケットの内容を本文にコピーしました。'].includes(text)){
       statusTimer=setTimeout(()=>{if($('#status').textContent===text)$('#status').textContent='';},3000);
     }
   }
@@ -97,6 +99,29 @@
     await setting(dir);rootDir=rememberedRoot=dir;rootPermissionMissing=false;
     try{await chrome.storage.local.set({saveFolderName:dir.name});}catch{}
     if(opened)showIdentity();else refreshDecks();
+    countRoot(dir);
+  }
+  // 保存フォルダーの中身を数える（「記事」の下の記事フォルダーの数と、画像の保存先らしいか）。名前が同じフォルダーを見分けるため
+  let rootCount=null;
+  async function inspectRoot(dir){
+    let articles=null,imageLike=false;
+    try{
+      const top=await dir.getDirectoryHandle('記事');articles=0;
+      for await(const group of top.values())if(group.kind==='directory')for await(const leaf of group.values())if(leaf.kind==='directory')articles++;
+    }catch(e){if(e.name!=='NotFoundError'&&e.name!=='TypeMismatchError')throw e;}
+    if(articles===null)for await(const entry of dir.values())if(entry.kind==='directory'&&/^g-/.test(entry.name)){imageLike=true;break;}
+    return {articles,imageLike};
+  }
+  async function countRoot(dir){
+    try{const {articles}=await inspectRoot(dir);if(rootDir===dir){rootCount=articles||0;if(opened)showIdentity();}}catch{}
+  }
+  // 選んだフォルダーが原稿の保存先として変でないかを確かめる。画像の保存先を取り違えたときに止める
+  async function confirmRoot(dir){
+    let info;try{info=await inspectRoot(dir);}catch{return true;}
+    if(info.articles!==null)return true;
+    return confirm(info.imageLike
+      ?'選んだ「'+dir.name+'」には「記事」フォルダーがなく、記事ごとの画像フォルダー（g-…）があります。画像の保存先かもしれません。\n\nこのフォルダーを原稿の保存先にしますか？'
+      :'選んだ「'+dir.name+'」には、まだ原稿（「記事」フォルダー）がありません。\n\nこのフォルダーを新しく原稿の保存先にしますか？');
   }
   async function reconnectRoot(){
     if(rootDir)return true;
@@ -121,6 +146,7 @@
     try{dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});}
     catch(e){if(e.name==='AbortError')return false;throw e;}
     if(expected&&dir.name!==expected&&!confirm('選んだ「'+dir.name+'」は、設定ファイルの「'+expected+'」と名前が違います。このフォルダーを使いますか？'))return false;
+    if(!await confirmRoot(dir))return false;
     await useRoot(dir);return true;
   }
   async function startTask(task){
@@ -606,7 +632,9 @@
     $('#currentTitle').textContent=label;$('#currentTitle').title=label;
     const eid=new URL(offline?(linkedPage||savedURL):savedURL,savedURL).searchParams.get('eid');
     $('#currentIds').textContent=category+'　原稿ID '+uid+(/^\d+$/.test(eid)&&Number(eid)>0?'　CMS記事ID '+eid:'');
-    $('#folderHint').textContent=rootDir?'保存先　'+rootDir.name+' ／ '+(savedPath||'記事'):'保存先　このブラウザー内';
+    // CMS の上では、普通に開いた画面とは保存領域も保存先の指定も別になるので、そのことと記事の件数を出す
+    $('#folderHint').textContent=(offline?'':'CMS上で編集中　')+(rootDir?'保存先　'+rootDir.name+(!offline&&rootCount!==null?'（記事 '+rootCount+'件）':'')+' ／ '+(savedPath||'記事'):offline?'保存先　このブラウザー内':'保存先　このCMSのページ内（普通に開いたHG3ワードからは見えません）');
+    $('#folderHint').title=$('#folderHint').textContent;$('#currentIds').title=$('#currentIds').textContent;
     if(offline)document.title=label+'｜HG3ワード';
   }
   // Keep the stored title single-line, including text pasted from other apps.
@@ -657,7 +685,7 @@
     const extra=await setting(undefined,'edited-folder');if(extra && await extra.queryPermission({mode:'readwrite'})==='granted')editDir=extra;
     const remembered=await setting();if(remembered){
       rememberedRoot=remembered;
-      if(await remembered.queryPermission({mode:'readwrite'})==='granted'){rootDir=remembered;try{await chrome.storage.local.set({saveFolderName:remembered.name});}catch{}}
+      if(await remembered.queryPermission({mode:'readwrite'})==='granted'){rootDir=remembered;try{await chrome.storage.local.set({saveFolderName:remembered.name});}catch{}countRoot(remembered);}
       else rootPermissionMissing=true;
     }
 
@@ -671,6 +699,7 @@
       let dir;
       try{dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});}catch(err){if(err.name==='AbortError')return;throw err;}
       if(expected&&dir.name!==expected&&!confirm('選んだ「'+dir.name+'」は、設定ファイルの「'+expected+'」と名前が違います。このフォルダーを使いますか？'))return;
+      if(!await confirmRoot(dir))return;
       if(opened)await flush();
       await useRoot(dir);msg('保存フォルダーを「'+dir.name+'」にしました。');
     }catch(err){msg(err.message);}
@@ -1207,7 +1236,7 @@
       await setting(handle,'media-store:'+choice.id);await setting({choice},'writer-media-default');mediaChoice=choice;refresh();
     });
     action(el,q('.sameImages'),async()=>{await flush();await setting({choice:null},'writer-media-default');mediaChoice=null;refresh();});
-    action(el,q('.pickRoot'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});await flush();await useRoot(dir);refresh();});
+    action(el,q('.pickRoot'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite',id:'writer-root'});if(!await confirmRoot(dir))return;await flush();await useRoot(dir);refresh();});
     action(el,q('.pickEdit'),async()=>{const dir=await showDirectoryPicker({mode:'readwrite',id:'edited-images'});await setting(dir,'edited-folder');editDir=dir;refresh();if(opened)await writerArchive.saveEdited(dir,snapshot());});refresh();
   };
   async function readTextImport(file,insert){
