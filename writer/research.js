@@ -272,6 +272,34 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
     const bytes=await (await (await dir.getFileHandle(parts.at(-1))).getFile()).arrayBuffer();
     try{return new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{return new TextDecoder('shift_jis').decode(bytes);}
   }
+  // ナレッジの文章の見出しにある「原本：…/api/v1/files/<id>/content」から、スキャン画像のファイルIDを拾う
+  const scanIds=text=>[...new Set([...String(text||'').matchAll(/^原本[^\n]*?\/api\/v1\/files\/([0-9a-fA-F-]{8,64})\/content/gm)].map(m=>m[1]))];
+  async function openScans(title,ids){
+    title=String(title||'').replace(/\.(txt|md|markdown)$/i,'');
+    const dlg=make('dialog');dlg.className='fullTextDialog scanDialog';
+    const head=make('header'),body=make('div');body.className='fullText';body.style.cssText='text-align:center;white-space:normal';
+    const note=make('small','画像をクリックすると、原寸と画面の幅を切り替えます。');
+    head.append(make('h2',(title||'')+'（原本）'),button('閉じる',()=>dlg.close()),note);
+    dlg.append(head,body);dlg.onclose=()=>dlg.remove();ui.append(dlg);dlg.showModal();
+    for(const [i,id] of ids.entries()){
+      const box=make('figure');box.style.cssText='margin:0 0 16px';box.textContent='読み込み中…';body.append(box);
+      try{
+        const r=await native({mode:'kb-image',file_id:id});if(!dlg.open)return;
+        const img=make('img');img.src='data:'+r.mime+';base64,'+r.data;img.alt=(title||'原本')+(ids.length>1?' '+(i+1)+'/'+ids.length:'');
+        img.style.cssText='max-width:100%;cursor:zoom-in;background:#fff';
+        img.onclick=()=>{const fit=img.style.maxWidth==='100%';img.style.maxWidth=fit?'none':'100%';img.style.cursor=fit?'zoom-out':'zoom-in';};
+        const link=make('a','ブラウザで開く（'+serverName+'にログインしているとき）');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';
+        const cap=make('figcaption');cap.append(link);box.replaceChildren(img,cap);
+      }catch(e){box.textContent=e.message;}
+    }
+  }
+  // AIサーバーのファイル（…/api/v1/files/<id>/content）は、ブラウザで開くと .md などがダウンロードになるので、全文の画面で開く
+  function sourceLink(text,url){
+    const a=make('a',text);a.href=url;a.target='_blank';a.rel='noopener noreferrer';
+    const id=String(url).match(/\/api\/v1\/files\/([0-9a-fA-F-]{8,64})\/content(?:[?#]|$)/)?.[1];
+    if(id)a.onclick=e=>{if(e.ctrlKey||e.shiftKey||e.metaKey||e.button)return;e.preventDefault();openFullText({file_id:id,path:text,text:''});};
+    return a;
+  }
   async function openFullText(card){
     const dlg=make('dialog');dlg.className='fullTextDialog';
     const head=make('header'),body=make('div');body.className='fullText';body.textContent='読み込み中…';
@@ -296,7 +324,9 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
       const spans=locate(full,card.text);body.replaceChildren();let pos=0;
       for(const [a,b] of spans){body.append(full.slice(pos,a),make('mark',full.slice(a,b)));pos=b;}
       body.append(full.slice(pos));
-      if(spans.length){body.querySelector('mark').scrollIntoView({block:'center'});note.textContent=spans.length>1?'断片の位置を行ごとに示しています':'';}
+      const ids=scanIds(full);if(ids.length)note.before(button('原本を見る',()=>openScans(card.path,ids)));
+      if(!String(card.text||'').trim())note.textContent='';
+      else if(spans.length){body.querySelector('mark').scrollIntoView({block:'center'});note.textContent=spans.length>1?'断片の位置を行ごとに示しています':'';}
       else{note.textContent='本文中の位置を特定できませんでした。検索で一致した断片を先頭に示します。';
         const box=make('blockquote',card.text);box.style.cssText='margin:0 0 12px;padding:8px 10px;border-left:3px solid #96ad9c;background:#fff8d6';body.prepend(box);}
     }catch(e){body.textContent=e.message;}
@@ -497,13 +527,14 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
         for(const mark of card.marks){
           if(!Number.isInteger(mark.start)||!Number.isInteger(mark.end)||mark.start<pos||mark.end<=mark.start||mark.end>chars.length||!/^https?:\/\//i.test(mark.url))continue;
           excerpt.append(chars.slice(pos,mark.start).join(''));
-          const a=make('a',chars.slice(mark.start,mark.end).join(''));a.style.display='inline';a.href=mark.url;a.target='_blank';a.rel='noopener noreferrer';
+          const a=sourceLink(chars.slice(mark.start,mark.end).join(''),mark.url);a.style.display='inline';
           excerpt.append(a);pos=mark.end;
         }
         excerpt.append(chars.slice(pos).join(''));
       }
       const connection=make('p',card.connection);if(isLocal)output.append(connection);
       if(isLocal&&(card.file_id||card.root))output.append(button('全文を開く',()=>openFullText(card)));
+      if(card.file_id&&scanIds(card.text).length)output.append(button('原本を見る',()=>openScans(card.path,scanIds(card.text))));
       if(isLocal&&card.semantic){
         const explain=button('今回の原稿とのつながり（ローカルAI）',async()=>{
           explain.disabled=true;
@@ -514,7 +545,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
       }
       for(const ref of card.sources||[]){
         if(!/^https?:\/\//i.test(ref.url))continue;
-        const a=make('a',ref.title||ref.url);a.href=ref.url;a.target='_blank';a.rel='noopener noreferrer';output.append(a);
+        output.append(sourceLink(ref.title||ref.url,ref.url));
       }
       if(card.suggestions){
         const frame=make('iframe');frame.title='Google 検索候補';frame.setAttribute('sandbox','allow-popups allow-popups-to-escape-sandbox');
@@ -569,7 +600,7 @@ globalThis.writerResearch=function({ui,blocks,edit,desk,setting,article,listener
       }
       for(const ref of card.sources||[]){
         if(!/^https?:\/\//i.test(ref.url)||card.items.some(item=>item.url===ref.url))continue;
-        const a=make('a',ref.title||ref.url);a.href=ref.url;a.target='_blank';a.rel='noopener noreferrer';output.append(a);
+        output.append(sourceLink(ref.title||ref.url,ref.url));
       }
     }
     const choose=async()=>{

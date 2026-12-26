@@ -102,7 +102,7 @@ def generate(req):
     mode = req.get("mode")
     if mode == "web-search":
         return web_search(req["text"][:150], topics=req.get("topics", [])[:5])
-    if mode in ("ai-config", "kb-list", "kb-rank", "kb-file", "owui-models", "owui-chat"):
+    if mode in ("ai-config", "kb-list", "kb-rank", "kb-file", "kb-image", "owui-models", "owui-chat"):
         import runpy
         kb = runpy.run_path(str(Path(__file__).with_name("owui.py")))
         if mode == "ai-config":
@@ -115,6 +115,8 @@ def generate(req):
             return kb["chat"](req.get("model"), req.get("messages"), req.get("knowledge"))
         if mode == "kb-file":
             return kb["file_text"](req.get("file_id"), req.get("excerpt") or "")
+        if mode == "kb-image":
+            return kb["file_image"](req.get("file_id"))
         found = kb["search"](req.get("knowledge"), req.get("text"), k=40)["results"]
         return {"results": [{"path": r["name"], "text": r["text"], "score": r["score"], "file_id": r["file_id"],
                              "sources": [{"title": r["name"], "url": r["url"]}] if r["url"] else []} for r in found]}

@@ -102,6 +102,34 @@ def file_text(fid, excerpt=""):
     return {"text": text[start:start + limit], "offset": start}
 
 
+def file_image(fid):
+    """ナレッジの見出しの「原本：」に書いた画像ファイル（スキャン）。HG3ワードの「原本を見る」で表示する。"""
+    import base64
+    import re
+    if not isinstance(fid, str) or not re.fullmatch(r"[0-9a-fA-F-]{8,64}", fid):
+        raise ValueError("原本のファイルを特定できません。")
+    try:
+        key = KEY_FILE.read_text(encoding="utf-8-sig").strip().strip('"')
+    except OSError:
+        raise ValueError("Open WebUI のトークン（" + str(KEY_FILE) + "）が見つかりません。") from None
+    request = urllib.request.Request(URL + "/api/v1/files/" + fid + "/content", None, {"Authorization": "Bearer " + key})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(request, timeout=60) as response:
+            kind = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+            data = response.read(760001)
+    except urllib.error.HTTPError as error:
+        raise ValueError("原本を取り出せませんでした（HTTP %d）。" % error.code) from None
+    except OSError:
+        raise ValueError(SERVER + "（" + URL + "）に接続できません。") from None
+    if kind not in ("image/jpeg", "image/png", "image/gif", "image/webp"):
+        raise ValueError("原本が画像ではありません。")
+    # 拡張機能へ返せるのは1回1MBまで。base64で増える分を見込んで、元の画像は約740KBまでにする
+    if len(data) > 760000:
+        raise ValueError("原本の画像が大きすぎて表示できません。")
+    return {"mime": kind, "data": base64.b64encode(data).decode("ascii"), "url": URL + "/api/v1/files/" + fid + "/content"}
+
+
 def models():
     """Open WebUI で使えるチャット用モデル。ワークスペースで作ったモデル（資料Q&A・叩き原稿など）を先に並べる。"""
     data = _request("/api/models", timeout=15)

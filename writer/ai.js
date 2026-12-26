@@ -1,5 +1,6 @@
 // Edge can expose its default model even when explicit Japanese I/O is unavailable.
-const writerLocalLanguages=/Edg\//.test(navigator.userAgent) ? {} : {
+// CMS のタブでは閉じて開き直すたびに同じ場所へ読み込み直すので、const だと2回目で止まる
+var writerLocalLanguages=/Edg\//.test(navigator.userAgent) ? {} : {
   expectedInputs:[{type:'text',languages:['ja']}],
   expectedOutputs:[{type:'text',languages:['ja']}]
 };

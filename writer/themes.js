@@ -41,8 +41,7 @@ globalThis.writerThemes=(()=>{
     ['yoisumire','宵菫','#37316f','#2e295f','#f8f6f0','#dcdca0','#6f6ab0','#8be68a','#40627a'],
     ['natsuzora','夏空','#2f4f7d','#28446d','#f6f8f2','#b4dfae','#6688b8','#8fe693','#3b6b80']
   ].map(([id,name,paper,panel,ink,muted,line,accent,active])=>[id,{name,dark:brightness(paper)<0.4,palette:{paper,panel,ink,muted,line,accent,active,selection:accent,'selection-ink':paper}}]);
-  // doki_ 系は一覧に出さない。選んでいた場合は、似た標準テーマ（なければ標準）で表示する。
-  const hidden=name=>/^doki[_\s-]/i.test(name||'');
+  // doki_ 系は標準テーマに入れない（自分で読み込めば使える）。選んでいたテーマのデータが見つからないときは、似た標準テーマ（なければ標準）で表示する。
   const similar={doki_miku:'shiosai',doki_cinammon:'yoisumire',doki_konata:'natsuzora'};
   function apply(host,theme){
     for(const key of paletteKeys){
@@ -52,5 +51,5 @@ globalThis.writerThemes=(()=>{
     }
     if(theme)host.style.colorScheme=theme.dark?'dark':'light';else host.style.removeProperty('color-scheme');
   }
-  return {readTheme,apply,presets,hidden,similar};
+  return {readTheme,apply,presets,similar};
 })();
