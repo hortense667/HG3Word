@@ -11,6 +11,8 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     .mapPane button{display:block;width:100%;text-align:left;font:12px/1.4 system-ui;white-space:normal;overflow-wrap:anywhere;border:0;border-left:3px solid transparent;background:transparent;padding:3px 5px;margin:0}
     .mapPane button.inView{border-left-color:#3a866b;background:#e9f2ed}
     .mapPane .mapGap{height:6px}
+    #scroll article{position:relative}
+    .continueGhost{position:absolute;box-sizing:border-box;margin:0;padding:0;pointer-events:none;user-select:none;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--hg-muted,#62736b);opacity:.75}
     .mapPane img{max-width:65px;max-height:44px;vertical-align:middle}.mapPane .mapText{display:block;height:1px;margin-block:3px;background:#a8b4ad}
     .mapPane .stickyLabel{color:#382a0b;background:#ffe365;border-left:3px solid #bd8617;font-weight:600;padding:1px 4px}.keyRow{display:flex;justify-content:space-between;gap:8px}
   `;ui.append(style);
@@ -40,7 +42,8 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
   }));
   const actions={left:'左へ1文字',right:'右へ1文字',up:'表示の1行上',down:'表示の1行下',home:'表示行の先頭',end:'表示行の末尾',
     paraHome:'段落の先頭',paraEnd:'段落の末尾',back:'直前の1文字を削除',forward:'カーソル位置の1文字を削除',line:'表示の1行を削除',paragraph:'段落を削除',
-    ai:'インラインAI呼び出し（選択範囲を書き換える）'};
+    ai:'インラインAI呼び出し（選択範囲を書き換える）',continue:'続きの1文をAIに出してもらう'};
+  const proposal=writerContinue({ui,blocks,edit,msg,listener,article});
   const stored=pref('cursor-keys',{}) || {};
   const keys={};
   for(const id of Object.keys(actions)){
@@ -86,6 +89,7 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
         keys[id].push(value);save('cursor-keys',keys);key.blur();render();key.focus();status.textContent='設定しました。';
       };
       render();row.append(list);dlg.querySelector('.cancel').before(row);
+      if(id==='continue')row.after(proposal.picker());
     }
   }));
   // Empty editable divs have height but Chromium can skip them in line navigation.
@@ -130,6 +134,9 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
       // 何も選んでいなければ、原稿は渡さず、指示（質問）だけを送る画面で開く。答えはカーソルの位置に入れられる。
       const sel=ui.getSelection(),ask=sel.rangeCount>0&&sel.isCollapsed;
       ui.dispatchEvent(new CustomEvent('writer-inline-ai',{detail:{ask}}));return;
+    }
+    if(id==='continue'){
+      e.preventDefault();e.stopPropagation();if(!e.repeat)proposal.run();return;
     }
     const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
     if(!vertical)return;

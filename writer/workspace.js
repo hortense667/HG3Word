@@ -818,7 +818,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
   // Portable settings only. Never serialize drafts, credentials or directory handles.
   const localPrefs={
     'writer-pane-zoom':'{}','writer-cursor-keys':'{}','writer-research-delay':'3',
-    'writer-research-cloud':'gpt','writer-research-local':'words'
+    'writer-research-cloud':'gpt','writer-research-local':'words','writer-continue-ai':'gpt'
   };
   const allowedPrefs=[...Object.keys(prefs),'aiProvider','cmsOriginalSize'];
   async function portableSettings(){
@@ -859,13 +859,14 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       if(k==='writer-research-delay')check(Number.isInteger(+v)&&+v>=1&&+v<=120);
       // ナレッジ（kb:ID、kb:*）は AIサーバーごとに違うが、形だけ確かめる。ない場合は復元後に既定の方法へ戻る
       else if(k==='writer-research-cloud')check(['gpt','gpt-fast','gemini','gemini-fast','gemini-free','web','ollama','ollama-big'].includes(v)||/^kb:(\*|[A-Za-z0-9_-]{1,100})$/.test(v));
+      else if(k==='writer-continue-ai')check(['gemini-fast','gemini','gpt','server'].includes(v));
       else if(k==='writer-research-local')check(['words','semantic'].includes(v)||/^kb:(\*|[A-Za-z0-9_-]{1,100})$/.test(v));
       else{
         const obj=JSON.parse(v);check(obj&&typeof obj==='object'&&!Array.isArray(obj));
         for(const [name,val] of Object.entries(obj)){
           where=k+' の '+name;
           if(k==='writer-pane-zoom')check(['本文','原稿一覧','ポケット','インスピレーション','この記事の地図','原稿タイムマシン'].includes(name)&&Number.isFinite(val)&&val>=60&&val<=200);
-          else check(['left','right','up','down','home','end','paraHome','paraEnd','back','forward','line','paragraph','ai'].includes(name)&&[val].flat().every(x=>typeof x==='string'&&x.length<80&&/^(Ctrl\+|Alt\+|Meta\+|Arrow|Home|End|Backspace|Delete|F\d)/.test(x)));
+          else check(['left','right','up','down','home','end','paraHome','paraEnd','back','forward','line','paragraph','ai','continue'].includes(name)&&[val].flat().every(x=>typeof x==='string'&&x.length<80&&/^(Ctrl\+|Alt\+|Meta\+|Arrow|Home|End|Backspace|Delete|F\d)/.test(x)));
         }
       }
       local[k]=v;
