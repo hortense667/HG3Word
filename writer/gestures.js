@@ -124,6 +124,46 @@ globalThis.writerGestures=function({ui,blocks,pictures,textBlock,imageBlock,atta
   }
   function lines(str){return {items:str.replace(/\r\n?/g,'\n').split('\n').map(s=>({kind:'text',html:s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')})),left:true,right:true};}
   const filesPayload=files=>({items:Array.from(files).filter(f=>f.type.startsWith('image/')).map(file=>({kind:'photo',file,key:crypto.randomUUID()}))});
+  // HG3トレイ（別の拡張機能）は目印だけを渡すので、写真の本体はトレイに問い合わせて受け取る。
+  const trayType='application/x-photobridge-v2',trayPrefix='photobridge-v2:';
+  const fromTray=e=>!drag && e.dataTransfer.types.includes(trayType);
+  function trayMarker(d){
+    const plain=d.getData('text/plain');
+    const raw=d.getData(trayType)||(plain.startsWith(trayPrefix)?plain.slice(trayPrefix.length):'');
+    if(!raw)return null;
+    try{return JSON.parse(raw)||{};}catch{return {};}
+  }
+  async function trayFiles({ids,token,from}){
+    if(!from || !Array.isArray(ids))throw Error('HG3トレイを新しい版に更新してください。');
+    async function ask(type,data){
+      let reply;
+      try{reply=await chrome.runtime.sendMessage(from,{type,mode:'drag',token,...data});}
+      catch{throw Error('HG3トレイに接続できません。HG3トレイを再読み込みしてください。');}
+      if(!reply?.ok)throw Error(reply?.error||'HG3トレイから応答がありません。');
+      return reply.data;
+    }
+    const files=[];
+    for(const id of ids){
+      const info=await ask('getTransferMeta',{id}),parts=[],step=4*1024*1024;
+      for(let offset=0;offset<info.size;offset+=step){
+        const {dataUrl}=await ask('getTransferChunk',{id,offset,length:Math.min(step,info.size-offset)});
+        parts.push(Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(',')+1)),c=>c.charCodeAt(0)));
+      }
+      files.push(new File(parts,info.name,{type:info.mime}));
+    }
+    return files;
+  }
+  async function dropTray(dest,info){
+    // dest は本文の編集に追従する。待つ間に本文が作り直されたときは、隣の段落が外れるので分かる。
+    const target=article(),near=boundary(dest).before||blocks.lastElementChild;
+    try{
+      msg('HG3トレイから写真を受け取っています…');
+      const p=filesPayload(await trayFiles(info));
+      if(article()!==target || (near && !blocks.contains(near)) || !blocks.contains(dest.startContainer))throw Error('原稿が変わりました。もう一度ドラッグしてください。');
+      if(!p.items.length)throw Error('写真がありません。');
+      splice(dest,p);msg('HG3トレイから写真を'+p.items.length+'枚入れました。');
+    }catch(err){msg('HG3トレイの写真を入れられません。'+err.message);}
+  }
   blocks.oncopy=blocks.oncut=copy;
   blocks.addEventListener('click',e=>{
     if(e.target.matches('figure img')){
@@ -223,7 +263,7 @@ globalThis.writerGestures=function({ui,blocks,pictures,textBlock,imageBlock,atta
     frame=requestAnimationFrame(scrollFrame);
   }
   scroll.addEventListener('dragover',e=>{
-    if(!drag && !e.dataTransfer.types.some(type=>type==='Files'||type==='application/x-ascii-writer-pocket')){stopScroll();return;}
+    if(!drag && !e.dataTransfer.types.some(type=>type==='Files'||type===trayType||type==='application/x-ascii-writer-pocket')){stopScroll();return;}
     const rect=scroll.getBoundingClientRect(),edge=Math.min(72,rect.height/4);
     const y=e.clientY-rect.top;
     if(!edge || y<0 || y>rect.height){stopScroll();return;}
@@ -250,11 +290,11 @@ globalThis.writerGestures=function({ui,blocks,pictures,textBlock,imageBlock,atta
   }
   // The manuscript's margins are part of the drag surface as well.
   scroll.addEventListener('dragover',e=>{
-    if(!drag || blocks.contains(e.target) || field(e))return;
-    e.preventDefault();e.dataTransfer.dropEffect='move';clear();markMove(e);
+    if((!drag && !fromTray(e)) || blocks.contains(e.target) || field(e))return;
+    e.preventDefault();e.dataTransfer.dropEffect=drag?'move':'copy';clear();markMove(e);
   });
   scroll.addEventListener('drop',e=>{
-    if(drag && !blocks.contains(e.target) && !field(e))blocks.ondrop(e);
+    if((drag || fromTray(e)) && !blocks.contains(e.target) && !field(e))blocks.ondrop(e);
   });
   blocks.ondragstart=e=>{
     if(field(e))return;
@@ -263,13 +303,16 @@ globalThis.writerGestures=function({ui,blocks,pictures,textBlock,imageBlock,atta
     drag=b?{b}:{r,p:sample(r),paragraphs:wholeParagraphs(r)};e.dataTransfer.clearData();e.dataTransfer.setData(dragType,'move');e.dataTransfer.effectAllowed='copyMove';
   };
   blocks.ondragover=e=>{
-    clear();if(!drag && !e.dataTransfer.types.includes('Files'))return;
+    clear();if(!drag && !fromTray(e) && !e.dataTransfer.types.includes('Files'))return;
     e.preventDefault();e.dataTransfer.dropEffect=drag?'move':'copy';markMove(e);
   };
   blocks.ondragend=()=>{drag=null;clear();};
   blocks.ondragleave=e=>{if(!blocks.contains(e.relatedTarget))clear();};
   blocks.ondrop=e=>{
     const moving=drag;drag=null;clear();
+    // トレイの写真には縮小画像のファイルが付くことがあるので、目印を先に見る。
+    const tray=moving?null:trayMarker(e.dataTransfer);
+    if(tray){e.preventDefault();e.stopPropagation();dropTray(dropPoint(e,true),tray);return;}
     // An image dragged within Chrome may also offer a file. Internal moves take precedence.
     if(!moving && !e.dataTransfer.files.length){
       if(field(e))return;e.preventDefault();
