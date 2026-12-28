@@ -212,7 +212,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
   outputs.querySelector('.commands').append(word);
   // Keep the original Word command in File as well.
   const oldWord=button('Wordに書き出す（.docx）',()=>word.click());oldWord.className='editingOnly';file.querySelector('#saveAs').after(oldWord);
-  for(const [label,mode] of [['本文をコピー（画像番号つき）','copy'],['投稿セット（本文＋番号付き素材）','post'],['静的サイト（HTML＋素材）','site'],['Markdown（.md）','md'],['プレーンテキスト（.txt）','txt'],['タグ付きテキスト','tagged']]){
+  for(const [label,mode] of [['本文をコピー（画像番号つき）','copy'],['投稿セット（本文＋番号付き素材）','post'],['ウェブページ1ファイル（.html・写真入り）','single'],['静的サイト（HTML＋素材）','site'],['Markdown（.md）','md'],['プレーンテキスト（.txt）','txt'],['タグ付きテキスト','tagged']]){
     const item=button(label,async()=>{
       if(!available()||item.disabled)return;
       item.disabled=true;
@@ -859,7 +859,7 @@ globalThis.writerWorkspace=function({miniRoot,articleIndex,switchDraft,ui,edit,b
       if(k==='writer-research-delay')check(Number.isInteger(+v)&&+v>=1&&+v<=120);
       // ナレッジ（kb:ID、kb:*）は AIサーバーごとに違うが、形だけ確かめる。ない場合は復元後に既定の方法へ戻る
       else if(k==='writer-research-cloud')check(['gpt','gpt-fast','gemini','gemini-fast','gemini-free','web','ollama','ollama-big'].includes(v)||/^kb:(\*|[A-Za-z0-9_-]{1,100})$/.test(v));
-      else if(k==='writer-continue-ai')check(['gemini-fast','gemini','gpt','server'].includes(v));
+      else if(k==='writer-continue-ai')check(['gemini-fast','gemini','gpt','server','local'].includes(v));
       else if(k==='writer-research-local')check(['words','semantic'].includes(v)||/^kb:(\*|[A-Za-z0-9_-]{1,100})$/.test(v));
       else{
         const obj=JSON.parse(v);check(obj&&typeof obj==='object'&&!Array.isArray(obj));

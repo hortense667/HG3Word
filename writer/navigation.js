@@ -116,15 +116,59 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
       land(target,down?0:target.childNodes.length);
       if(!down)sel.modify(extend?'extend':'move','backward','lineboundary');
     }
+    bringCaret(sel,target);
+    return true;
+  }
+  function bringCaret(sel,target){
     const pos=target.ownerDocument.createRange();
     pos.setStart(sel.focusNode,sel.focusOffset);pos.collapse(true);
     const box=pos.getBoundingClientRect(),rect=box.height?box:target.getBoundingClientRect();
     const viewport=scroll.getBoundingClientRect();
     if(rect.top<viewport.top)scroll.scrollTop+=rect.top-viewport.top-5;
     else if(rect.bottom>viewport.bottom)scroll.scrollTop+=rect.bottom-viewport.bottom+5;
+  }
+  // 写真どうしの間や原稿の端には段落がないので、矢印キーで来たときに書き込むための行を出す。
+  let clickedPhoto=null;
+  blocks.addEventListener('pointerdown',e=>{clickedPhoto=e.target.matches('figure img')?e.target.closest('.block'):null;},listener);
+  function moveToGap(sel,r,line,dir,photo){
+    const down=dir==='down'||dir==='right',vertical=dir==='down'||dir==='up';
+    const step=b=>(down?b?.nextElementSibling:b?.previousElementSibling)||null;
+    const lineOf=b=>b?.querySelector(':scope > .text');
+    let next;
+    if(photo)next=step(photo); // クリックして選んだ写真から動く。
+    else{
+      if(!r||!line)return false;
+      const block=line.closest('.block'),wall=step(block);
+      if(!r.collapsed||!wall||lineOf(wall))return false;
+      next=step(wall);
+      // 写真の向こうが文章なら、これまでどおりブラウザーに任せる。
+      if(lineOf(next)&&!block.dataset.gapLine)return false;
+      if(vertical&&line.textContent){
+        const node=sel.focusNode,offset=sel.focusOffset;
+        sel.modify('move',down?'forward':'backward','line');
+        if(line.contains(sel.focusNode)&&(node!==sel.focusNode||offset!==sel.focusOffset))return true;
+        edit.show(r);
+      }else if(!vertical){
+        const rest=r.cloneRange();rest.selectNodeContents(line);
+        if(down)rest.setStart(r.startContainer,r.startOffset);else rest.setEnd(r.startContainer,r.startOffset);
+        if(rest.toString()||rest.cloneContents().querySelector('br'))return false;
+      }
+    }
+    let target=lineOf(next);
+    if(target){
+      sel.collapse(target,down?0:target.childNodes.length);
+      if(dir==='up')sel.modify('move','backward','lineboundary');
+      edit.sweepGaps();
+    }else{
+      edit.gapLine(down?next:next?next.nextElementSibling:blocks.firstElementChild);
+      target=textNode(sel.focusNode)?.closest('.text');
+    }
+    if(target)bringCaret(sel,target);
     return true;
   }
   blocks.addEventListener('keydown',e=>{
+    const photo=clickedPhoto?.isConnected?clickedPhoto:null;
+    if(!['Shift','Control','Alt','Meta'].includes(e.key))clickedPhoto=null;
     if(!available()||e.target!==blocks||e.isComposing||e.keyCode===229)return;
     if(e.defaultPrevented)return;
     const value=chord(e),id=Object.keys(keys).find(k=>keys[k].includes(value));
@@ -137,6 +181,11 @@ globalThis.writerNavigation=function({ui,blocks,edit,desk,changed,modal,msg,list
     }
     if(id==='continue'){
       e.preventDefault();e.stopPropagation();if(!e.repeat)proposal.run();return;
+    }
+    const dir=['left','right','up','down'].includes(id)?id:id||e.ctrlKey||e.metaKey||e.altKey?null:({ArrowLeft:'left',ArrowRight:'right',ArrowUp:'up',ArrowDown:'down'})[e.key];
+    if(dir&&!e.shiftKey){
+      const sel=ui.getSelection(),r=edit.current();
+      if(moveToGap(sel,r,textNode(sel.focusNode)?.closest('.text'),dir,photo)){e.preventDefault();e.stopPropagation();return;}
     }
     const vertical=id||(e.ctrlKey||e.metaKey||e.altKey?null:({ArrowDown:'down',ArrowUp:'up'})[e.key]);
     if(!vertical)return;

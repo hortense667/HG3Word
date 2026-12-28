@@ -17,7 +17,7 @@ globalThis.writerPublish=(()=>{
     }
     return read(t.content);
   }
-  function render(d){
+  function render(d,embed){
     const html=[],post=[],plain=[],md=[],files=[];
     function add(h,t,m=t,p=h){html.push(h);post.push(p);plain.push(t);md.push(m);}
     let image=0,attachment=0;
@@ -26,10 +26,10 @@ globalThis.writerPublish=(()=>{
       const name=safe(p.file?.name||p.filename||p.label);
       const path=(isPhoto?'images/':'files/')+number+'_'+name;
       files.push({path,file:p.file});
-      const ref=path.split('/').map(encodeURIComponent).join('/');
+      const ref=embed?embed.get(p.file)||'':path.split('/').map(encodeURIComponent).join('/');
       const caption=p.caption||'', label='【'+(isPhoto?'画像':'添付')+number+'】';
       const dest=url(p.url),img='<img src="'+esc(ref)+'" alt="'+esc(p.alt||caption)+'">';
-      const figure=isPhoto?'<figure>'+(dest?'<a href="'+esc(dest)+'">'+img+'</a>':img)+(caption?'<figcaption>'+esc(caption)+'</figcaption>':'')+'</figure>':'<p><a download href="'+esc(ref)+'">'+esc(name)+'</a></p>';
+      const figure=isPhoto?'<figure>'+(dest?'<a href="'+esc(dest)+'">'+img+'</a>':img)+(caption?'<figcaption>'+esc(caption)+'</figcaption>':'')+'</figure>':'<p><a download'+(embed?'="'+esc(name)+'"':'')+' href="'+esc(ref)+'">'+esc(name)+'</a></p>';
       const description=[label,caption||(!isPhoto?name:''),dest].filter(Boolean).join('\n');
       add(figure,description,[label+' '+name,caption,dest].filter(Boolean).join('\n'),'<p>'+esc(description).replaceAll('\n','<br>')+'</p>');
     }
@@ -74,8 +74,39 @@ globalThis.writerPublish=(()=>{
   function download(blob,name){
     const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),60000);
   }
+  // 人に渡す1ファイル用。写真は横1600pxまで縮め、JPEGは作り直して撮影場所などの情報を残さない。原稿の写真は変えない。
+  async function smaller(file,limit=1600){
+    const mime=file.type||(/\.jpe?g$/i.test(file.name)?'image/jpeg':/\.png$/i.test(file.name)?'image/png':'');
+    if(!['image/jpeg','image/png'].includes(mime))return file;
+    const image=await createImageBitmap(file);
+    try{
+      if(mime==='image/png'){
+        if(image.width<=limit)return file;
+        const head=new TextDecoder('latin1').decode(await file.arrayBuffer()),moving=head.indexOf('acTL');
+        if(moving>=0&&moving<head.indexOf('IDAT'))return file; // 動くPNG
+      }
+      const width=Math.min(limit,image.width),canvas=document.createElement('canvas');
+      canvas.width=width;canvas.height=Math.max(1,Math.round(image.height*width/image.width));
+      const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(image,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,mime,0.88));
+      if(!blob||blob.type!==mime)throw Error('画像を書き出せません：'+file.name);
+      return blob;
+    }finally{image.close();}
+  }
+  const dataURL=blob=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsDataURL(blob);});
+  async function singlePage(d,files){
+    const embed=new Map();
+    for(const {file,path} of files){
+      if(!file)throw Error('素材を読み込めません：'+path);
+      if(embed.has(file))continue;
+      try{embed.set(file,await dataURL(path.startsWith('images/')?await smaller(file):file));}
+      catch(e){throw Error('「'+(file.name||path)+'」を読み込めません。'+e.message);}
+    }
+    return render(d,embed).site;
+  }
   async function output(d,mode){
     const r=render(d),name=safe(r.title);
+    if(mode==='single'){download(new Blob([await singlePage(d,r.files)],{type:'text/html;charset=utf-8'}),name+'.html');return;}
     if(mode==='tagged'){download(new Blob([writerSikuli.encode(d).body],{type:'text/plain;charset=utf-8'}),name+'_タグ付き.txt');return;}
     if(mode==='copy'){
       await navigator.clipboard.write([new ClipboardItem({'text/plain':new Blob([r.body],{type:'text/plain'}),'text/html':new Blob([r.post],{type:'text/html'})})]);return;

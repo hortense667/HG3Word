@@ -360,7 +360,7 @@
     const {title,parts,history,cover,noteToc}=snapshot();
     const signature=signatureOf({title,parts,cover,noteToc});
     if(states[position]?.signature!==signature){
-      states.splice(position+1);states.push({title,parts,history,cover,noteToc,signature,mark:bookmark()});
+      states.splice(position+1);states.push({title,parts,history,cover,noteToc,signature,mark:bookmark(),after:bookmark()});
       if(states.length>100)states.shift();
       position=states.length-1;
     }
@@ -369,16 +369,55 @@
   function bookmark(){
     const focus=ui.activeElement,sel=ui.getSelection?.(),node=sel?.focusNode;
     const block=focus?.closest('.block')||node?.parentElement?.closest('.block');
-    const index=Array.from(blocks.children).indexOf(block);
+    const index=Array.from(blocks.children).filter(b=>b===block||!unusedLine(b)).indexOf(block);
     if(focus===title||focus?.matches('textarea,input')){
       const field=focus===title?'#title':focus.tagName+(focus.className?'.'+focus.className:'');
       return {index,field,offset:focus.selectionStart,end:focus.selectionEnd};
     }
     const text=block?.querySelector('.text');
     if(!text?.contains(node))return null;
+    if(unusedLine(block))return {index,path:[],offset:0,gap:true};
     const path=[];let n=node;while(n!==text){path.unshift(Array.from(n.parentNode.childNodes).indexOf(n));n=n.parentNode;}
-    return {index,path,offset:sel.focusOffset};
+    const before=document.createRange();before.selectNodeContents(text);before.setEnd(node,sel.focusOffset);
+    const part=before.cloneContents();
+    // at は段落の先頭からの文字数。本文を作り直して、文字のまとまり方が変わっても同じ場所を指せる。
+    return {index,path,offset:sel.focusOffset,at:part.textContent.length+part.querySelectorAll('br').length};
   }
+  function caretPoint(text,at){
+    const walk=document.createTreeWalker(text,NodeFilter.SHOW_TEXT|NodeFilter.SHOW_ELEMENT);
+    for(let n=walk.nextNode();n;n=walk.nextNode()){
+      if(n.nodeType===3){if(at<=n.length)return [n,at];at-=n.length;}
+      else if(n.nodeName==='BR'){if(!at)return [n.parentNode,Array.from(n.parentNode.childNodes).indexOf(n)];at--;}
+    }
+    return [text,text.childNodes.length];
+  }
+  // 写真どうしの間や、写真で始まる・終わる原稿の端に、書き込むための行を出す。何も書かなければ原稿には残らない。
+  const lineOf=b=>b?.querySelector(':scope > .text');
+  function unusedLine(b){return !!b.dataset.cursorPlaceholder&&b.dataset.sticky===undefined&&!!lineOf(b)&&!inline(lineOf(b));}
+  function gapLine(next){
+    const b=textBlock();blocks.insertBefore(b,next);b.dataset.cursorPlaceholder=b.dataset.gapLine='1';edit.caret(lineOf(b));
+  }
+  function sweepGaps(){
+    const node=ui.getSelection?.()?.focusNode;
+    if(!node||!blocks.contains(node))return;
+    for(const b of blocks.querySelectorAll('[data-gap-line]')){
+      if(!unusedLine(b)){delete b.dataset.gapLine;delete b.dataset.cursorPlaceholder;}
+      else if(!b.contains(node))b.remove();
+    }
+  }
+  let pressed=null;
+  $('#scroll').addEventListener('mousedown',e=>{pressed=e;});
+  $('#scroll').addEventListener('click',e=>{
+    const down=pressed,edge=12;pressed=null;
+    const onEdge=e.target.matches('#scroll,article,#blocks,#blocks > .block > figure');
+    if(opened&&!busy&&onEdge&&down&&e.detail===1&&!e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)<4){
+      const next=Array.from(blocks.children).find(b=>{const r=b.getBoundingClientRect();return r.top+r.height/2>e.clientY;})||null;
+      const prev=next?next.previousElementSibling:blocks.lastElementChild;
+      const between=(!prev||prev.getBoundingClientRect().bottom-edge<=e.clientY)&&(!next||next.getBoundingClientRect().top+edge>=e.clientY);
+      if((prev||next)&&between&&!lineOf(prev)&&!lineOf(next))gapLine(next);
+    }
+  });
+  ui.addEventListener('click',sweepGaps);blocks.addEventListener('keyup',sweepGaps);
   function place(mark){
     if(!mark)return;
     const b=blocks.children[mark.index];
@@ -387,6 +426,19 @@
       if(input){const form=input.closest('.richFields');if(form)form.hidden=false;input.focus({preventScroll:true});if(mark.offset!=null)input.setSelectionRange(mark.offset,mark.end);}
       return;
     }
+    if(mark.gap){
+      const only=blocks.childElementCount===1&&lineOf(blocks.firstElementChild);
+      const next=b||null,prev=next?next.previousElementSibling:blocks.lastElementChild;
+      if(only)edit.caret(only);
+      else if(lineOf(next))edit.caret(lineOf(next));
+      else if(lineOf(prev))place({index:Array.from(blocks.children).indexOf(prev),at:Infinity});
+      else gapLine(next);
+      return;
+    }
+    if(mark.at!=null){
+      if(!lineOf(b))return;
+      blocks.focus({preventScroll:true});(ui.getSelection?.()||window.getSelection()).collapse(...caretPoint(lineOf(b),mark.at));selection();return;
+    }
     let node=b?.querySelector('.text');for(const i of mark.path)node=node?.childNodes[i];
     if(!node)node=b?.querySelector('.text');if(!node)return;
     blocks.focus({preventScroll:true});const sel=ui.getSelection?.()||window.getSelection();
@@ -394,9 +446,63 @@
   }
   function step(delta){
     const target=states[position+delta];if(!target||busy)return;
+    const spot=changedSpot(states[position],target),here=bookmark(),scroll=$('#scroll'),top=scroll.scrollTop;
+    const heights=new Map(Array.from(pictures,([b,p])=>[p.key,b.querySelector('figure img').offsetHeight]));
     position+=delta;
     display({...snapshot(),...target,history:[...target.history],parts:target.parts.map(p=>({...p})),output:null},false);
-    place(target.mark);changed();
+    // 写真は読み直されるので、出るまで前の高さを保ち、画面が動かないようにする。
+    const pending=[];
+    for(const [b,p] of pictures){
+      const img=b.querySelector('figure img'),height=heights.get(p.key);
+      if(height)img.style.minHeight=height+'px';else pending.push(img);
+      for(const ev of ['load','error'])img.addEventListener(ev,()=>{img.style.minHeight='';},{once:true});
+    }
+    scroll.scrollTop=top;
+    const mark=delta<0?target.mark:target.after;
+    const near=mark&&spot&&(mark.field==='#title'?spot.title:mark.index>=spot.from-1&&mark.index<=spot.to);
+    place(spot?near?mark:spot.mark:here);changed();
+    if(!spot)return;
+    const block=spot.from<spot.to?blocks.children[spot.from]:null,rev=revision;
+    showSpot(block);
+    for(const img of pending)img.addEventListener('load',()=>{if(rev===revision)showSpot(block);},{once:true});
+  }
+  // 2つの状態で中身が違う段落の範囲と、その場所を指す印。控えた印が離れた場所を指すときに使う。
+  function changedSpot(now,target){
+    const key=p=>signatureOf({parts:[p]}),a=now.parts.map(key),z=target.parts.map(key);
+    let from=0,tail=0;
+    while(from<a.length&&from<z.length&&a[from]===z[from])from++;
+    while(tail<a.length-from&&tail<z.length-from&&a[a.length-1-tail]===z[z.length-1-tail])tail++;
+    const to=z.length-tail,title=now.title!==target.title;
+    if(from===a.length&&from===z.length)return title?{title,from:Infinity,to:-1,mark:{index:-1,field:'#title',offset:target.title.length,end:target.title.length}}:null;
+    const isText=p=>['text','heading','subheading'].includes(p?.kind);
+    const plain=p=>{const t=document.createElement('template');t.innerHTML=(p.html||'').replace(/<br>/g,'\n');return t.content.textContent;};
+    let mark;
+    if(from<to&&isText(target.parts[from])){
+      const text=plain(target.parts[from]);let at=text.length;
+      if(isText(now.parts[from])&&a.length===z.length){
+        const old=plain(now.parts[from]);let left=0;
+        while(left<old.length&&left<at&&old[left]===text[left])left++;
+        for(let i=old.length;i>left&&at>left&&old[i-1]===text[at-1];i--)at--;
+      }
+      mark={index:from,at};
+    }else{
+      const next=from<to?from+1:from;
+      mark=isText(target.parts[next])?{index:next,at:0}:{index:next,gap:true};
+    }
+    return {title,from,to,mark};
+  }
+  function showSpot(block){
+    const scroll=$('#scroll'),view=scroll.getBoundingClientRect();
+    const bring=r=>{
+      if(r.top<view.top+10)scroll.scrollTop+=r.top-view.top-view.height/3;
+      else if(r.bottom>view.bottom-10)scroll.scrollTop+=r.bottom-view.bottom+view.height/3;
+    };
+    if(block?.isConnected&&block.offsetHeight<view.height*.6)bring(block.getBoundingClientRect());
+    const focus=ui.activeElement,range=edit.current();
+    if(focus?.matches('textarea,input')){if(focus!==title)bring(focus.getBoundingClientRect());return;}
+    if(!range)return;
+    const box=range.getBoundingClientRect(),n=range.startContainer;
+    bring(box.height?box:(n.nodeType===1?n:n.parentElement).getBoundingClientRect());
   }
   // 校正画面が自分で本文を戻したとき、新しい変更にせず履歴の位置だけを合わせる。
   function rewind(delta){
@@ -408,14 +514,30 @@
     if(e.target.closest?.('#pocketPanel')||ui.querySelector('dialog[open]'))return;
     if(['historyUndo','historyRedo'].includes(e.inputType)){
       e.preventDefault();e.stopPropagation();step(e.inputType==='historyUndo'?-1:1);
-    }else if(states[position]&&!composing)states[position].mark=bookmark();
+      return;
+    }
+    keepMark();
+    const line=e.target===blocks&&ui.getSelection()?.focusNode?.parentElement?.closest('.block');
+    if(line&&line.dataset.gapLine&&unusedLine(line)){
+      // 出しただけの行では、削除キーで隣の写真を消さない。改行は空の段落として残す。
+      if(e.inputType.startsWith('delete')){e.preventDefault();e.stopPropagation();}
+      else if(e.inputType==='insertParagraph'){delete line.dataset.gapLine;delete line.dataset.cursorPlaceholder;}
+    }
   },true);
+  // 変更の直前のカーソル位置を控える。貼り付け・日本語入力・ボタンでは beforeinput だけでは足りない。
+  function keepMark(){if(states[position]&&!composing)states[position].mark=bookmark();}
+  for(const ev of ['paste','cut','dragstart','compositionstart'])ui.addEventListener(ev,keepMark,true);
+  ui.addEventListener('keydown',e=>{if(!((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())))keepMark();},true);
+  ui.querySelector('nav').addEventListener('mousedown',e=>{if(!e.target.matches('#undo,#redo'))keepMark();});
   $('#undo').onclick=()=>step(-1);$('#redo').onclick=()=>step(1);
-  ui.addEventListener('keydown',e=>{
+  const undoKey=e=>{
     if(e.target.closest?.("#pocketPanel")||e.isComposing||composing||ui.querySelector('dialog[open]')||!(e.ctrlKey||e.metaKey)||e.altKey)return;
     const key=e.key.toLowerCase();if(key!=='z'&&key!=='y')return;
     e.preventDefault();e.stopPropagation();step(key==='y'||e.shiftKey?1:-1);
-  },true);
+  };
+  ui.addEventListener('keydown',undoKey,true);
+  // 写真を外したあとなど、押したボタンが消えてどこにもフォーカスがないときも取り消せるようにする。
+  document.addEventListener('keydown',e=>{if(opened&&document.activeElement===document.body)undoKey(e);},listener);
   ui.addEventListener('compositionstart',e=>{if(blocks.contains(e.target))composing=true});
   ui.addEventListener('compositionend',e=>{if(blocks.contains(e.target)){composing=false;changed();}});
   function changed(){
@@ -713,6 +835,7 @@
   const edit=writerGestures({ui,listener,blocks,pictures,textBlock,imageBlock,attachmentBlock,marker,inline,changed,msg,selection,
     article:()=>uid, remember:(b,r)=>{active=b;range=r;},
     removed:b=>{const p=pictures.get(b);if(p){history.push({...p,time:Date.now(),action:'原稿から外す'});pictures.delete(b);}}});
+  edit.gapLine=next=>{gapLine(next);sweepGaps();};edit.sweepGaps=sweepGaps;
   const openAI=start=>writerAIDialog({ui,blocks,edit,modal,msg,changed,checkpoint,rewind,series,start}).catch(e=>msg(e.message));
   $('#ai').onclick=()=>openAI();
   ui.addEventListener('writer-inline-ai',e=>{if(!ui.querySelector('dialog[open]'))openAI({mode:'replace',ask:e.detail?.ask===true});},listener);

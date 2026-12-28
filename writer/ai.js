@@ -37,7 +37,8 @@ async function writerLocalReply(operation,instruction,source,status,dialogSignal
     proof:'原稿は文番号idと本文textの配列です。筆者の口調を保ち誤字・脱字を校正してください。変更する文ごとに元のid、修正後のその文の全文after、短い日本語の理由reasonを1件だけ返します。文の一部だけをafterに書かず、文の結合・改行はしません。変更不要な文は省略し、回答は {"edits":[]} 形式のJSONのみにします。',
     style:'原稿は文番号idと本文textの配列です。指示にある筆者の文体のルールと実例に従い、当てはまる文だけを直してください。変更する文ごとに元のid、直したあとのその文の全文after、短い日本語の理由reasonを1件だけ返します。文の一部だけをafterに書かず、文の結合・改行はしません。変更不要な文は省略し、回答は {"edits":[]} 形式のJSONのみにします。',
     replace:'日本語で、指示に従って原稿を書き直し、置き換える文章だけを出力してください。',
-    view:'選択された原稿について指示に日本語で答えてください。'
+    view:'選択された原稿について指示に日本語で答えてください。',
+    continue:'日本語の原稿の【ここ】に入る文章を1文だけ書き、その文章だけを出力してください。'
   };
   const schema={type:'object',required:['edits'],properties:{edits:{type:'array',items:{
     type:'object',required:['id','after','reason'],properties:{id:{type:'integer',minimum:1},after:{type:'string'},reason:{type:'string'}}
@@ -283,15 +284,22 @@ globalThis.writerProofLog=(()=>{
   }
   const decide=(store,id,result)=>store.update(KIND,valid,list=>[...list,{id:crypto.randomUUID(),time:Date.now(),before:'',after:'',decided:id,result}].slice(-LIMIT));
   function start(store,base,failed){
-    const run=crypto.randomUUID(),rows=[],changed=new Set();let timer=null,told=false;
+    const run=crypto.randomUUID(),rows=[],changed=new Set();let timer=null,told=false,missed=0;
     function save(){
       clearTimeout(timer);timer=null;if(!changed.size)return Promise.resolve();
-      const now=[...changed].map(r=>({...r}));changed.clear();
+      const sent=[...changed],now=sent.map(r=>({...r}));changed.clear();
       return saving=store.update(KIND,valid,list=>{
         const fresh=new Map(now.map(r=>[r.id,r]));
         const next=list.map(r=>{const v=fresh.get(r.id);fresh.delete(r.id);return v||r;});
         return [...next,...fresh.values()].slice(-LIMIT);
-      }).catch(e=>{if(!told){told=true;failed('校正の記録を残せませんでした（採用した内容はそのままです）。'+e.message);}});
+      }).then(()=>{missed=0;},e=>{
+        // 残せなかった分は持っておき、次の保存に含める。同期ソフトなどがファイルに触れている間は、間を空けて書き直す。
+        for(const r of sent)changed.add(r);
+        if(missed<5&&['InvalidStateError','NotReadableError','NoModificationAllowedError'].includes(e.name)){
+          clearTimeout(timer);timer=setTimeout(save,2000*2**missed++);return;
+        }
+        if(!told){told=true;failed('校正の記録を残せませんでした（採用した内容はそのままです）。'+e.message);}
+      });
     }
     return {
       add(p){
